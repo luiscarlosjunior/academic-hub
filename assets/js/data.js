@@ -954,7 +954,10 @@ const AH_DATA = {
           tags: ['AWS', 'Bedrock', 'Governança'], nivel: 'Intermediário', minutos: 60 },
         { id: '08-agentes-de-ia', titulo: 'Parte 8 · Agentes de IA: como funcionam e como ganham autonomia', icone: 'fa-robot',
           resumo: 'O que é um agente em LLM, o laço pensar-agir-observar, ferramentas e MCP, fluxos antes de agentes, vantagens e desvantagens com pesquisa (ReAct, SWE-agent, τ-bench, METR), níveis de autonomia, tríade letal e um agente configurado com guardas.',
-          tags: ['Agentes', 'Autonomia', 'Pesquisa'], nivel: 'Intermediário', minutos: 90 }
+          tags: ['Agentes', 'Autonomia', 'Pesquisa'], nivel: 'Intermediário', minutos: 90 },
+        { id: '09-memoria-grafos-contexto', titulo: 'Parte 9 · Memória de IA, grafos de dependência e engenharia de contexto', icone: 'fa-diagram-project',
+          resumo: 'Por que prompts gigantes falham (context rot e lost-in-the-middle), fonte única de verdade em 3 camadas, indexação determinística (RouteTrie, SQLite FTS5/BM25, BFS anti-vazamento), compactação por string interning, visualização arquitetural (ELKjs Sugiyama × Force-Directed), publicação privada na borda AWS (S3 OAC + CloudFront Function + KeyValueStore) e skills reutilizáveis.',
+          tags: ['Contexto', 'Grafos', 'FTS5', 'ELKjs'], nivel: 'Avançado', minutos: 90 }
       ]
     },
     {
