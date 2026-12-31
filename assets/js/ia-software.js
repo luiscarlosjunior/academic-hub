@@ -440,7 +440,7 @@
     function atualiza() {
       const sel = M.filter(m => ui.querySelector('[data-id="' + m.id + '"]').checked);
       const out = ui.querySelector('.ias-out'), ver = ui.querySelector('.ias-verdict');
-      out.innerHTML = sel.length ? 'Stack CondominioStack\nResources\n' : '<span style="color:var(--muted)">Marque uma ou mais mudanças para ver o plano.</span>';
+      out.innerHTML = sel.length ? 'Stack ClinicaStack\nResources\n' : '<span style="color:var(--muted)">Marque uma ou mais mudanças para ver o plano.</span>';
       sel.forEach(m => { const s = h('span', cl[m.efeito]); s.textContent = rot[m.efeito] + ' ' + m.linha + '\n'; out.appendChild(s); });
       const perigo = sel.filter(m => (m.efeito === 'rep' || m.efeito === 'del') && m.dados);
       const atencao = sel.filter(m => m.efeito === 'int' || ((m.efeito === 'rep' || m.efeito === 'del') && !m.dados));
@@ -545,29 +545,29 @@
 
   /* ------------------------------------------------------------------ */
   /* rag: busca com e sem filtro por cliente                             */
-  /* {pergunta, condo, chunks:[{condo, txt, sc}], resposta}              */
+  /* {pergunta, clinica, chunks:[{clinica, txt, sc}], resposta}              */
   /* ------------------------------------------------------------------ */
   IAS.rag = function (box) {
     const D = dados(box);
     const ui = h('div', '',
       '<div class="ias-prompt"></div>' +
-      '<div class="ias-chk" style="margin-top:8px"><label><input type="checkbox" class="flt" checked> Aplicar filtro <code>condominioId = ' + D.condo + '</code> na busca (feito pela API)</label></div>' +
+      '<div class="ias-chk" style="margin-top:8px"><label><input type="checkbox" class="flt" checked> Aplicar filtro <code>clinicaId = ' + D.clinica + '</code> na busca (feito pela API)</label></div>' +
       '<div class="ias-row"><button type="button" class="ias-btn pri" data-a="go">▶ Executar a busca e responder</button></div>' +
       '<div class="ias-chunks"></div><div class="ias-answer">A resposta aparece aqui.</div>');
     box.appendChild(ui);
-    ui.querySelector('.ias-prompt').textContent = 'Morador do ' + D.condo + ' pergunta: “' + D.pergunta + '”';
+    ui.querySelector('.ias-prompt').textContent = 'Paciente da ' + D.clinica + ' pergunta: “' + D.pergunta + '”';
     const cx = ui.querySelector('.ias-chunks');
-    D.chunks.forEach(c => { const d = h('div', 'ias-chunk', '<span class="cd"></span><span class="tx"></span><span class="sc"></span>'); d.querySelector('.cd').textContent = c.condo; d.querySelector('.tx').textContent = c.txt; d.querySelector('.sc').textContent = dec(c.sc, 2); cx.appendChild(d); });
+    D.chunks.forEach(c => { const d = h('div', 'ias-chunk', '<span class="cd"></span><span class="tx"></span><span class="sc"></span>'); d.querySelector('.cd').textContent = c.clinica; d.querySelector('.tx').textContent = c.txt; d.querySelector('.sc').textContent = dec(c.sc, 2); cx.appendChild(d); });
     ui.querySelector('[data-a=go]').onclick = async () => {
       const f = ui.querySelector('.flt').checked, els = [...cx.children], ans = ui.querySelector('.ias-answer');
       els.forEach(e => (e.className = 'ias-chunk')); ans.className = 'ias-answer'; ans.textContent = 'Buscando trechos parecidos com a pergunta…';
       if (!reduz()) await espera(600);
-      D.chunks.forEach((c, i) => { if (f && c.condo !== D.condo) els[i].classList.add('out'); });
+      D.chunks.forEach((c, i) => { if (f && c.clinica !== D.clinica) els[i].classList.add('out'); });
       if (!reduz()) await espera(600);
-      const cand = D.chunks.map((c, i) => ({ c, i })).filter(x => !f || x.c.condo === D.condo).sort((a, b) => b.c.sc - a.c.sc).slice(0, 2);
-      for (const x of cand) { els[x.i].classList.add(x.c.condo === D.condo ? 'pick' : 'leak'); if (!reduz()) await espera(450); }
-      const vaz = cand.find(x => x.c.condo !== D.condo);
-      if (vaz) { ans.className = 'ias-answer leak'; ans.innerHTML = '<strong>Vazamento entre clientes.</strong> O trecho mais parecido era do ' + vaz.c.condo + ', e o modelo respondeu com a regra de outro prédio: “' + vaz.c.txt + '” Nenhuma instrução no prompt teria impedido isso com segurança.'; }
+      const cand = D.chunks.map((c, i) => ({ c, i })).filter(x => !f || x.c.clinica === D.clinica).sort((a, b) => b.c.sc - a.c.sc).slice(0, 2);
+      for (const x of cand) { els[x.i].classList.add(x.c.clinica === D.clinica ? 'pick' : 'leak'); if (!reduz()) await espera(450); }
+      const vaz = cand.find(x => x.c.clinica !== D.clinica);
+      if (vaz) { ans.className = 'ias-answer leak'; ans.innerHTML = '<strong>Vazamento entre clientes.</strong> O trecho mais parecido era da ' + vaz.c.clinica + ', e o modelo respondeu com a regra de outra clínica: “' + vaz.c.txt + '” Nenhuma instrução no prompt teria impedido isso com segurança.'; }
       else { ans.innerHTML = '<strong>Resposta:</strong> ' + D.resposta; }
     };
   };

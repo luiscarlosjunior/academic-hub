@@ -158,6 +158,9 @@ Descreva, passo a passo, como o padrão outbox garante que um pedido gravado e s
 Passos: (1) a aplicação abre uma transação; (2) grava o pedido na tabela de pedidos; (3) grava o evento na tabela outbox, com status "pendente"; (4) confirma a transação, de modo que ambos existam ou nenhum exista. Um processo separado lê os eventos pendentes, publica no broker e marca cada um como enviado. Se esse processo cair após publicar e antes de marcar, o evento será publicado de novo na próxima leitura. Por isso a propriedade necessária é que a publicação seja **pelo menos uma vez**, combinada com consumidores idempotentes que reconhecem o identificador do evento. A inconsistência é evitada porque o dado nunca existe sem seu evento na mesma transação, e a repetição não causa efeito duplicado.
 :::
 
+> [!tip] Caso prático: repetir sem duplicar
+> A aula [Resiliência na prática](../../arquitetura-sistemas/topicos/10-resiliencia-na-pratica.html) simula uma recepção que fica sem internet, guarda operações em fila e as reenvia, com e sem chave de idempotência.
+
 ## 6. Mercado de trabalho {fa-briefcase}
 
 Na prática, a integração assíncrona é realizada com brokers como Apache Kafka, RabbitMQ e serviços gerenciados de nuvem, como Amazon SQS e SNS, que oferecem filas, tópicos e DLQ. A documentação desses produtos descreve as garantias de entrega com precisão, e é leitura obrigatória antes de qualquer projeto. Kreps (2013), engenheiro que participou do projeto do Kafka, descreveu o log como abstração central da integração de dados, uma ideia que aparece em muitas arquiteturas de dados modernas. Em entrevistas de engenharia, a pergunta sobre o que acontece quando uma mensagem chega duas vezes é quase universal, e a resposta esperada é a idempotência.

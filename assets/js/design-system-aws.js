@@ -1,5 +1,5 @@
 /* =====================================================================
-   Design System em AWS — animações da aula
+   AWS na Prática — animações da aula
    Usada pelas páginas de tópico em disciplinas/design-system-aws/topicos/.
    Depende de assets/js/hub.js (canvas, setas e retângulos arredondados)
    e de assets/js/estrutura-dados.js (motor ED.criaAnimacao: quadros + controles).

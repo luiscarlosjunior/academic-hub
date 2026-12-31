@@ -333,7 +333,9 @@
         setTimeout(() => e.target.classList.add('visible'), k * 70);
         obs.unobserve(e.target);
       });
-    }, { threshold: 0.12 });
+      /* Margem em vez de percentual: com threshold 0.12, uma seção mais alta
+         que ~8 telas nunca atingia 12% visível e ficava escondida no celular. */
+    }, { threshold: 0, rootMargin: '0px 0px -10% 0px' });
     els.forEach(e => io.observe(e));
   };
 

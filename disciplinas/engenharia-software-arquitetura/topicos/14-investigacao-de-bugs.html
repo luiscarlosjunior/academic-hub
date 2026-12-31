@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Investigação de bugs: do sintoma à causa raiz, com dez casos · Engenharia de Software, Arquitetura e Programação · AcademicHub</title>
+<meta name="description" content="Método para investigar defeitos e dez casos comentados: situação calculada, erro decidido pelo texto, falha engolida, teste instável, câmera que pisca, janela atrás do menu e outros, com programas executáveis.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐞</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="es/14-investigacao-de-bugs">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao-geral" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-eye text-emerald-400 mr-2"></i>Visão geral</h2><div class="ah-prose"><p>Esta é a <strong>Aula 14</strong>. A aula 13 catalogou erros frequentes de quem programa. Aqui o foco é outro: defeitos que passaram por revisão e testes, chegaram ao usuário e foram difíceis de explicar. O código parecia certo, e muitas vezes cada parte estava certa. O erro morava na <strong>fronteira</strong> entre as partes.</p>
+<p>Zeller (2009) descreve a depuração como método científico: observar, formular uma hipótese, prever e testar. Quem muda o código até o erro sumir pode ter apenas mudado o erro de lugar.</p>
+<div class="ah-callout ah-callout-info mt-5"><i class="fa-solid fa-circle-info"></i><div><strong>Sobre os casos</strong> Os casos se passam em um sistema fictício de clínicas. Os defeitos são reproduzidos em programas pequenos, e as saídas são reais.</div></div>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>ID</th><th>Tipo</th><th>Tema</th><th>Dificuldade</th><th>Seção</th></tr></thead><tbody><tr><td>CP-14-01</td><td>Teste de múltipla escolha</td><td>método</td><td>1/3</td><td>1. O método em seis passos</td></tr><tr><td>CP-14-02</td><td>Teste de múltipla escolha</td><td>contrato entre camadas</td><td>2/3</td><td>2. Casos de fronteira entre banco, API e tela</td></tr><tr><td>CP-14-03</td><td>Teste de múltipla escolha</td><td>falha silenciosa</td><td>2/3</td><td>3. Casos de falha silenciosa</td></tr><tr><td>CP-14-04</td><td>Teste de múltipla escolha</td><td>empilhamento</td><td>2/3</td><td>4. Casos de interface</td></tr><tr><td>CP-14-05</td><td>Teste de múltipla escolha</td><td>testes instáveis</td><td>2/3</td><td>5. Casos de teste</td></tr><tr><td>CP-14-E1</td><td>Exercício discursivo</td><td>causa raiz</td><td>2/3</td><td>7. Exercícios</td></tr><tr><td>CP-14-E2</td><td>Exercício discursivo</td><td>relatório</td><td>3/3</td><td>7. Exercícios</td></tr></tbody></table></div><p class="text-sm text-slate-400 mt-3">Total: 7 testes (5 de múltipla escolha, 2 discursivos).</p></div></section>
+<section id="1-o-metodo-em-seis-passos" data-toc="1. O método em seis passos" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-list-ol text-emerald-400 mr-2"></i>1. O método em seis passos</h2><div class="ah-prose"><div class="ah-stepper mt-4"><pre class="ah-code ah-stepper-code"><code>1. Reproduzir     com o caso concreto do usuário
+2. Reduzir        até a menor sequência que falha
+3. Localizar      em qual fronteira o dado fica errado?
+4. Explicar       por que acontece E por que não acontecia antes
+5. Corrigir       na causa, com um teste que falhava
+6. Varrer         onde mais existe o mesmo padrão?</code></pre><script type="application/json" class="ah-steps">[{"linha": 0, "titulo": "Reproduzir", "texto": "Peça um exemplo: quem, quando, qual registro, qual aparelho. \"Não consigo entregar o exame 2\" vale mais que \"o botão some\"."}, {"linha": 1, "titulo": "Reduzir", "texto": "Remova partes enquanto o defeito persistir. O que sobra costuma apontar a causa."}, {"linha": 2, "titulo": "Localizar", "texto": "Siga o dado: banco, API, resposta HTTP, estado da tela, pixel. Compare o valor em cada fronteira."}, {"linha": 3, "titulo": "Explicar", "texto": "Se você não sabe dizer por que funcionava ontem, ainda não encontrou a causa."}, {"linha": 4, "titulo": "Corrigir", "texto": "Escreva primeiro o teste que falha. Ele prova que você reproduziu o defeito certo."}, {"linha": 5, "titulo": "Varrer", "texto": "Um defeito é uma amostra. Procure o mesmo padrão no resto do código e crie uma proteção."}]</script></div>
+<div class="ah-callout ah-callout-tip mt-5"><i class="fa-solid fa-lightbulb"></i><div><strong>Hipótese do usuário é dado, não diagnóstico</strong> "Parou depois que mudou a cor do menu" informa <strong>quando</strong> começou. Anote a data e procure o que mais mudou nela.</div></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-14-01</span>O defeito sumiu depois que você trocou a ordem de duas linhas, mas você não sabe por quê. Qual é a próxima atitude?</p><button class="ah-quiz-opt">Publicar, porque funciona.</button><button class="ah-quiz-opt">Voltar a troca, confirmar que o defeito reaparece e explicar o mecanismo antes de publicar.</button><button class="ah-quiz-opt">Trocar mais linhas para garantir.</button><button class="ah-quiz-opt">Apagar o teste.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Sem explicação, a troca pode ter escondido o defeito, por exemplo mudando o tempo de execução. A causa continua lá.</p></div></div></section>
+<section id="2-casos-de-fronteira-entre-banco-api-e-tela" data-toc="2. Casos de fronteira entre banco, API e tela" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-layer-group text-emerald-400 mr-2"></i>2. Casos de fronteira entre banco, API e tela</h2><div class="ah-prose"><h3 class="ah-h3 mt-6">Caso 1: o botão que sumia no pior momento</h3>
+<p>Exames parados há mais de sete dias perdiam o botão "Entregar". Justamente os mais atrasados não podiam ser entregues.</p>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/bugs/01-situacao-calculada.py</p><pre class="ah-code"><code>&quot;&quot;&quot;ATRASADO não existe no banco: é um rótulo calculado na resposta.&quot;&quot;&quot;
+
+def resposta_da_api(pedido):
+    atrasado = pedido[&quot;situacao&quot;] == &quot;PENDENTE&quot; and pedido[&quot;dias&quot;] &gt; 7
+    return {**pedido, &quot;situacao&quot;: &quot;ATRASADO&quot; if atrasado else pedido[&quot;situacao&quot;]}
+
+def botao_com_defeito(p):
+    return p[&quot;situacao&quot;] == &quot;PENDENTE&quot;
+
+def botao_corrigido(p):
+    return p[&quot;situacao&quot;] in {&quot;PENDENTE&quot;, &quot;ATRASADO&quot;}      # estados em que ainda há o que fazer
+
+pedidos = [{&quot;id&quot;: 1, &quot;situacao&quot;: &quot;PENDENTE&quot;, &quot;dias&quot;: 2},
+           {&quot;id&quot;: 2, &quot;situacao&quot;: &quot;PENDENTE&quot;, &quot;dias&quot;: 9},
+           {&quot;id&quot;: 3, &quot;situacao&quot;: &quot;RETIRADO&quot;, &quot;dias&quot;: 9}]
+for p in map(resposta_da_api, pedidos):
+    print(f&quot;exame {p[&#x27;id&#x27;]} {p[&#x27;situacao&#x27;]:&lt;9} botão Entregar: antes={botao_com_defeito(p)!s:&lt;5} depois={botao_corrigido(p)}&quot;)</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>exame 1 PENDENTE  botão Entregar: antes=True  depois=True
+exame 2 ATRASADO  botão Entregar: antes=False depois=True
+exame 3 RETIRADO  botão Entregar: antes=False depois=False</code></pre></div>
+<p>O banco só conhece <code>PENDENTE</code>. A API <strong>calcula</strong> <code>ATRASADO</code> na resposta, e a tela comparava com o valor guardado. As duas equipes estavam certas sobre a sua parte. A correção nomeia a ideia, "estados em que ainda há o que fazer", e usa essa função em todas as telas.</p>
+<p><strong>Proteção:</strong> ao criar um valor novo em uma enumeração, procure todas as comparações com os valores antigos.</p>
+<h3 class="ah-h3 mt-6">Caso 2: 404 que virava 400 por causa de um til</h3>
+<p>A API lançava uma exceção genérica com um texto e, na borda, escolhia o código HTTP procurando palavras na mensagem.</p>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/bugs/02-erro-pelo-texto.py</p><pre class="ah-code"><code>&quot;&quot;&quot;Escolher o código HTTP pelo texto da mensagem quebra com um acento ou uma tradução.&quot;&quot;&quot;
+
+def status_pelo_texto(msg):
+    return 404 if &quot;nao encontrado&quot; in msg.lower() else 400
+
+class NaoEncontrado(Exception):
+    status = 404
+
+for msg in (&quot;Paciente nao encontrado&quot;, &quot;Paciente não encontrado&quot;, &quot;Patient not found&quot;):
+    print(f&quot;{msg:&lt;26} pelo texto={status_pelo_texto(msg)}  pelo tipo={NaoEncontrado(msg).status}&quot;)</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>Paciente nao encontrado    pelo texto=404  pelo tipo=404
+Paciente não encontrado    pelo texto=400  pelo tipo=404
+Patient not found          pelo texto=400  pelo tipo=404</code></pre></div>
+<p>Mensagem é para pessoas; tipo e código são para programas. Um acento, uma correção de português ou uma tradução não podem mudar o comportamento do sistema.</p>
+<h3 class="ah-h3 mt-6">Caso 3: "senha inválida" com o servidor fora do ar</h3>
+<p>A tela de login tratava qualquer falha como erro de senha. Durante uma queda, as pessoas trocaram senhas que estavam certas. Trate separadamente: sem resposta, <code>401</code>, <code>429</code> (com o tempo de espera) e <code>5xx</code>. Nunca exiba o corpo bruto da resposta: na falha de um intermediário, ele pode ser uma página HTML inteira.</p>
+<h3 class="ah-h3 mt-6">Caso 4: o texto com <code>\u00e3</code> na tela</h3>
+<p>Um commit trocou "não" por <code>n\u00e3o</code> em várias partes de uma tela React. Dentro de uma <em>string</em> JavaScript, a sequência vira "ã". No <strong>texto do JSX</strong>, ela aparece como foi escrita. O mesmo trecho muda de significado conforme o contexto, e só quem abre a tela percebe.</p>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-14-02</span>A API passou a devolver a situação "SUSPENSO", que não existia. Qual cliente se comporta melhor?</p><button class="ah-quiz-opt">O que trata qualquer valor desconhecido como "ATIVO".</button><button class="ah-quiz-opt">O que tem um caso explícito para valor desconhecido, mostra uma situação neutra, bloqueia ações arriscadas e registra o ocorrido.</button><button class="ah-quiz-opt">O que encerra o aplicativo.</button><button class="ah-quiz-opt">O que esconde o registro.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Contratos evoluem. O caso padrão deve ser seguro e visível, e não um palpite otimista nem um sumiço silencioso.</p></div></div></section>
+<section id="3-casos-de-falha-silenciosa" data-toc="3. Casos de falha silenciosa" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-volume-xmark text-emerald-400 mr-2"></i>3. Casos de falha silenciosa</h2><div class="ah-prose"><h3 class="ah-h3 mt-6">Caso 5: a tabela que nunca foi criada</h3>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/bugs/03-falha-engolida.py</p><pre class="ah-code"><code>&quot;&quot;&quot;Uma chave no SQL, um formatador no caminho e um except que esconde tudo.&quot;&quot;&quot;
+import sqlite3
+
+DDL = &quot;CREATE TABLE preferencia (id INTEGER PRIMARY KEY, dados TEXT DEFAULT &#x27;{}&#x27;)&quot;
+
+def executa(db, sql, *args):
+    db.execute(sql.format(*args))          # a biblioteca trata {} como marcador de parâmetro
+
+def prepara(db, falha_alto):
+    try:
+        executa(db, DDL)
+    except Exception as e:
+        if falha_alto:
+            raise RuntimeError(&quot;esquema não aplicado, a aplicação não vai subir&quot;) from e
+        print(&quot;   aviso no log:&quot;, type(e).__name__, &quot;-&quot;, e)
+
+for falha_alto in (False, True):
+    db = sqlite3.connect(&quot;:memory:&quot;)
+    print(&quot;falha alto na subida&quot; if falha_alto else &quot;except que só avisa&quot;)
+    try:
+        prepara(db, falha_alto)
+        print(&quot;   aplicação no ar&quot;)
+        db.execute(&quot;SELECT * FROM preferencia&quot;)
+    except sqlite3.OperationalError as e:
+        print(&quot;   horas depois, na tela do usuário:&quot;, e)
+    except RuntimeError as e:
+        print(&quot;   na publicação:&quot;, e)
+        print(&quot;   causa:&quot;, repr(e.__cause__))</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>except que só avisa
+   aviso no log: IndexError - Replacement index 0 out of range for positional args tuple
+   aplicação no ar
+   horas depois, na tela do usuário: no such table: preferencia
+falha alto na subida
+   na publicação: esquema não aplicado, a aplicação não vai subir
+   causa: IndexError(&#x27;Replacement index 0 out of range for positional args tuple&#x27;)</code></pre></div>
+<p>Três fatos inocentes se somam: a biblioteca interpreta chaves como marcador, o SQL tem um <code>{}</code> legítimo, e um <code>except</code> transforma a exceção em aviso. O erro aparece horas depois, longe da causa. Na subida da aplicação, <strong>falhe alto</strong>: a publicação para, e a mensagem está no lugar certo.</p>
+<h3 class="ah-h3 mt-6">Caso 6: a configuração que faltava, e só o log sabia</h3>
+<p>Sem a chave de notificações, o serviço registrava um aviso e seguia. As telas confirmavam "mensagem enviada", e ninguém recebia nada. Pior seria uma chave de criptografia gerada na memória quando a configurada não existe: cada reinício torna ilegível o que foi gravado antes.</p>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>Situação</th><th>Tratamento adequado</th></tr></thead><tbody><tr><td>Configuração essencial ausente</td><td>Não subir</td></tr><tr><td>Recurso opcional ausente</td><td>Subir, mostrar "desativado" na tela e na verificação de saúde</td></tr><tr><td>Falha ao enviar para uma pessoa</td><td>Registrar, tentar de novo e informar quantas receberam</td></tr></tbody></table></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-14-03</span>Qual mensagem ajuda mais o gestor que acabou de publicar um aviso?</p><button class="ah-quiz-opt">"Publicado com sucesso."</button><button class="ah-quiz-opt">"Publicado. 42 pessoas serão notificadas por e-mail. Notificações no celular estão desativadas."</button><button class="ah-quiz-opt">"Operação concluída (código 200)."</button><button class="ah-quiz-opt">Nenhuma mensagem, para não atrapalhar.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">A mensagem revela o alcance e o canal inativo. Se o número fosse zero, a pessoa perceberia o público errado na hora.</p></div></div></section>
+<section id="4-casos-de-interface" data-toc="4. Casos de interface" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-window-restore text-emerald-400 mr-2"></i>4. Casos de interface</h2><div class="ah-prose"><h3 class="ah-h3 mt-6">Caso 7: a câmera que piscava</h3>
+<p>Uma tela lia um código QR e, ao mesmo tempo, atualizava um cronômetro a cada segundo. Em alguns celulares, a câmera reiniciava sem parar. O efeito que ligava a câmera dependia de uma função recriada a cada atualização:</p>
+<pre class="ah-code"><code>// antes: onLer muda a cada segundo, e o efeito desliga e liga a câmera
+useEffect(() =&gt; { ligaCamera(onLer); return desligaCamera; }, [aberto, onLer]);
+
+// depois: a câmera depende só de &quot;aberto&quot;; a função mais recente fica em uma referência
+const onLerRef = useRef(onLer);
+useEffect(() =&gt; { onLerRef.current = onLer; });
+useEffect(() =&gt; {
+  if (!aberto) return;
+  ligaCamera(valor =&gt; onLerRef.current(valor));
+  return desligaCamera;
+}, [aberto]);</code></pre>
+<p>O ciclo de vida de um recurso caro, como câmera, conexão ou gravação, não pode depender da identidade de uma função. A documentação do React trata do tema em <em>Separating Events from Effects</em>.</p>
+<h3 class="ah-h3 mt-6">Caso 8: a janela atrás do menu</h3>
+<p>No celular, uma janela de edição abria <strong>atrás</strong> da barra inferior, mesmo com <code>z-index: 9999</code>. O <code>z-index</code> só compete dentro do mesmo <strong>contexto de empilhamento</strong>, e propriedades como <code>transform</code>, <code>opacity</code> e <code>view-transition-name</code> criam contextos novos. A janela estava presa no contexto do cabeçalho.</p>
+<p>A solução é desenhar a janela fora dali, direto no <code>body</code>, com um <em>portal</em>. Aumentar o número do <code>z-index</code> não resolve. E como o estilo só valia em telas estreitas, o defeito não aparecia no computador.</p>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-14-04</span>Um elemento com z-index 9999 aparece atrás de outro com z-index 10. Qual é a explicação?</p><button class="ah-quiz-opt">O navegador limita o z-index a 100.</button><button class="ah-quiz-opt">O elemento está dentro de um contexto de empilhamento que, como um todo, fica atrás do outro.</button><button class="ah-quiz-opt">O CSS foi carregado duas vezes.</button><button class="ah-quiz-opt">Falta usar !important.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O valor é comparado só entre irmãos do mesmo contexto. O contexto pai é comparado primeiro.</p></div></div></section>
+<section id="5-casos-de-teste" data-toc="5. Casos de teste" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-vial text-emerald-400 mr-2"></i>5. Casos de teste</h2><div class="ah-prose"><h3 class="ah-h3 mt-6">Caso 9: o teste que falha às terças</h3>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/bugs/04-ordem-dos-testes.py</p><pre class="ah-code"><code>&quot;&quot;&quot;Teste instável: ele passa sozinho e falha conforme a ordem e o número de processos.&quot;&quot;&quot;
+from itertools import permutations
+
+def roda(ordem, isolado):
+    estado, falhas = {&quot;idioma&quot;: &quot;pt&quot;}, []
+    for teste in ordem:
+        if isolado:
+            estado = {&quot;idioma&quot;: &quot;pt&quot;}
+        if teste == &quot;troca_idioma&quot;:
+            estado[&quot;idioma&quot;] = &quot;en&quot;            # não desfaz o que mudou
+        elif teste == &quot;mostra_saudacao&quot; and estado[&quot;idioma&quot;] != &quot;pt&quot;:
+            falhas.append(teste)
+    return falhas
+
+testes = (&quot;troca_idioma&quot;, &quot;mostra_saudacao&quot;, &quot;calcula_total&quot;)
+ordens = list(permutations(testes))
+print(&quot;sozinho:&quot;, roda((&quot;mostra_saudacao&quot;,), False) or &quot;passa&quot;)
+for isolado in (False, True):
+    ruins = [o for o in ordens if roda(o, isolado)]
+    print(f&quot;{&#x27;isolando&#x27; if isolado else &#x27;compartilhando&#x27;} estado: {len(ruins)} de {len(ordens)} ordens falham&quot;)
+print(&quot;menor sequência que reproduz:&quot;, (&quot;troca_idioma&quot;, &quot;mostra_saudacao&quot;), &quot;-&gt;&quot;, roda(testes[:2], False))</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>sozinho: passa
+compartilhando estado: 3 de 6 ordens falham
+isolando estado: 0 de 6 ordens falham
+menor sequência que reproduz: (&#x27;troca_idioma&#x27;, &#x27;mostra_saudacao&#x27;) -&gt; [&#x27;mostra_saudacao&#x27;]</code></pre></div>
+<p>O teste acusado, <code>mostra_saudacao</code>, está certo. O culpado é outro, que muda o idioma e não desfaz. Luo et al. (2014) analisaram correções de testes instáveis em projetos de código aberto e apontaram <strong>espera assíncrona, concorrência e dependência de ordem</strong> entre as causas mais comuns.</p>
+<p>Uma armadilha vem junto: no computador, com muitos processos, os arquivos se espalham e os dois testes raramente se encontram. No servidor de build, com um processo só, eles sempre se encontram. Reproduza com a configuração do servidor, por exemplo limitando a um processo.</p>
+<h3 class="ah-h3 mt-6">Caso 10: o build que ficou seis horas parado</h3>
+<p>Um ajuste para acelerar os testes passou a reaproveitar processos entre arquivos. Um deles deixou uma tarefa girando, e o build só terminou no limite padrão de seis horas do GitHub Actions. Duas proteções: todo trabalho de integração contínua define <code>timeout-minutes</code>, e toda mudança na <strong>infraestrutura de testes</strong> é validada no ambiente em que ela roda.</p>
+<div class="ah-callout ah-callout-warn mt-5"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>Repetir até passar não é corrigir</strong> Repetição automática de testes instáveis esconde defeitos de concorrência que também existem no produto. Se for preciso repetir, registre a ocorrência e abra a investigação.</div></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="2"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-14-05</span>Um teste passa sozinho e falha na suíte completa. Qual é o primeiro experimento?</p><button class="ah-quiz-opt">Aumentar o tempo limite.</button><button class="ah-quiz-opt">Marcar o teste como ignorado.</button><button class="ah-quiz-opt">Rodar a suíte com um só processo e ordem fixa, e reduzir a lista até restar o par que falha.</button><button class="ah-quiz-opt">Reescrever o teste do zero.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">"Passa sozinho" aponta para estado compartilhado. Reduzir a sequência revela quem contamina.</p></div></div></section>
+<section id="6-catalogo-rapido" data-toc="6. Catálogo rápido" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-table text-emerald-400 mr-2"></i>6. Catálogo rápido</h2><div class="ah-prose"><div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>Sintoma</th><th>Suspeite de</th><th>Primeiro teste</th></tr></thead><tbody><tr><td>Some depois de certo prazo</td><td>Situação calculada</td><td>Compare o valor no banco e na resposta</td></tr><tr><td>Só falha em produção</td><td>Configuração, volume ou fuso</td><td>Liste as diferenças entre ambientes</td></tr><tr><td>Só falha no celular</td><td>Estilo condicional, toque, câmera</td><td>Reproduza na largura real</td></tr><tr><td>Falha uma vez em dez</td><td>Concorrência ou ordem</td><td>Force o encontro com uma barreira</td></tr><tr><td>Voltou depois de corrigido</td><td>Correção no dado, e não na entrada</td><td>Procure quem ainda grava errado</td></tr><tr><td>A mensagem não faz sentido</td><td>Tratamento genérico de erro</td><td>Leia a exceção original</td></tr><tr><td>Nada acontece e não há erro</td><td>Exceção engolida</td><td>Procure <code>catch</code> que só registra</td></tr></tbody></table></div>
+<div class="ah-callout ah-callout-tip mt-5"><i class="fa-solid fa-lightbulb"></i><div><strong>Quando o defeito tem data de início</strong> <code>git bisect</code> faz busca binária no histórico. Em mil commits, bastam cerca de dez testes para achar o que introduziu o defeito.</div></div></div></section>
+<section id="7-exercicios" data-toc="7. Exercícios" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>7. Exercícios</h2><div class="ah-prose"><div class="ah-card p-5 mt-4"><p class="text-sm text-white font-semibold mb-2"><span class="ah-badge ah-badge-slate mr-2">CP-14-E1</span>Exercício · dificuldade 2/3</p><div class="ah-prose"><p>Uma busca exige dois caracteres para começar. Pacientes com prontuário de 1 a 9 nunca são encontrados. Havia um teste chamado "não busca com menos de dois caracteres", e ele passava. O que esse caso ensina sobre testes, e como corrigir?</p></div><details class="mt-3"><summary class="cursor-pointer text-sm text-emerald-300 font-semibold">Ver gabarito</summary><div class="ah-prose mt-3"><p>O teste fixou uma decisão ruim: ele provava que o código fazia o que o autor pensou, e não que o usuário conseguia trabalhar. A correção define o mínimo de um caractere para código numérico, em um único lugar, e troca o teste por um que descreve a necessidade: "encontra o prontuário 7 digitando 7". Se a preocupação era o volume de buscas, a saída é esperar uma pausa na digitação (<em>debounce</em>). Por fim, varra o sistema: o mesmo limite costuma ter sido copiado em outras telas.</p></div></details></div>
+<div class="ah-card p-5 mt-4"><p class="text-sm text-white font-semibold mb-2"><span class="ah-badge ah-badge-slate mr-2">CP-14-E2</span>Exercício · dificuldade 3/3</p><div class="ah-prose"><p>Escolha um defeito que você já corrigiu e escreva seis linhas: sintoma, reprodução mínima, causa, por que os testes não pegaram, correção e proteção contra a volta. Troque com um colega, que deve tentar reproduzir só com o seu texto.</p></div><details class="mt-3"><summary class="cursor-pointer text-sm text-emerald-300 font-semibold">Ver gabarito</summary><div class="ah-prose mt-3"><p>Não há resposta única. Avalie se a reprodução funciona sem ajuda, se a causa explica por que o defeito não ocorria antes e se a proteção é automática (teste, restrição, verificação de estilo) em vez de um lembrete. A linha "por que os testes não pegaram" costuma ser a mais valiosa, porque aponta uma lacuna que esconde outros defeitos.</p></div></details></div></div></section>
+<section id="8-mercado-de-trabalho" data-toc="8. Mercado de trabalho" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-briefcase text-emerald-400 mr-2"></i>8. Mercado de trabalho</h2><div class="ah-prose"><p>Boa parte do tempo de uma pessoa desenvolvedora é gasta entendendo código que já existe. Em entrevistas, "conte um bug difícil que você resolveu" avalia método e honestidade. Prepare uma história com a hipótese errada incluída: ela mostra como você muda de ideia diante de evidência.</p>
+<p><strong>Para pesquisar:</strong> <em>delta debugging</em>, <code>git bisect</code>, <em>flaky tests</em>, <em>fail fast</em>, <em>stacking context</em>, <em>stale closure</em>, depuração do patinho de borracha.</p></div></section>
+<section id="resumo-da-aula" data-toc="Resumo da aula" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-square-check text-emerald-400 mr-2"></i>Resumo da aula</h2><div class="ah-prose"><ul><li>Muitos defeitos difíceis moram na fronteira entre partes corretas.</li><li>Explique por que falha e por que não falhava antes.</li><li>Programas decidem por tipo e código, nunca pelo texto da mensagem.</li><li>Falhe alto na subida; em uso, torne a falha visível.</li><li>Um defeito corrigido pede uma varredura e uma proteção automática.</li></ul></div></section>
+<section id="referencias" data-toc="Referências" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-emerald-400 mr-2"></i>Referências</h2><div class="ah-prose"><p><strong>Acadêmicas e fundacionais</strong></p>
+<ul><li>AGANS, D. J. <em>Debugging: The 9 Indispensable Rules</em>. Nova York: AMACOM, 2002.</li><li>LUO, Q. et al. An empirical analysis of flaky tests. In: <em>ACM SIGSOFT FSE</em>, 2014, p. 643–653.</li><li>ZELLER, A. <em>Why Programs Fail: A Guide to Systematic Debugging</em>. 2. ed. Burlington: Morgan Kaufmann, 2009.</li></ul>
+<p><strong>Prática e mercado</strong></p>
+<ul><li>GIT. <em>git-bisect</em>. <a href="https://git-scm.com/docs/git-bisect" target="_blank" rel="noopener" class="text-sky-400 hover:underline">git-scm.com/docs/git-bisect</a></li><li>GOOGLE. <em>Flaky tests at Google and how we mitigate them</em>. <a href="https://testing.googleblog.com/2016/05/flaky-tests-at-google-and-how-we.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">testing.googleblog.com</a></li><li>MDN. <em>Contexto de empilhamento</em>. <a href="https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Positioned_layout/Stacking_context" target="_blank" rel="noopener" class="text-sky-400 hover:underline">developer.mozilla.org</a></li><li>REACT. <em>createPortal</em>. <a href="https://react.dev/reference/react-dom/createPortal" target="_blank" rel="noopener" class="text-sky-400 hover:underline">react.dev/reference/react-dom/createPortal</a></li><li>REACT. <em>Separating events from effects</em>. <a href="https://react.dev/learn/separating-events-from-effects" target="_blank" rel="noopener" class="text-sky-400 hover:underline">react.dev</a></li></ul></div></section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+</body>
+</html>

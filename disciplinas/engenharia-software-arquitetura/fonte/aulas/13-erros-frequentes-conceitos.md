@@ -227,6 +227,9 @@ Uma página de relatório carrega em 0,3 s com 50 registros de teste e leva 40 s
 A hipótese mais provável é o problema N+1: o código acessa uma relação dentro de um laço, e uma consulta é feita por registro. Com 50 registros, o custo é pequeno e imperceptível; com 20.000, o número de consultas cresce proporcionalmente. A medição de confirmação é contar as consultas executadas por requisição (com o log do banco ou um contador como o da Aula 13), e verificar que o número é aproximadamente igual ao número de registros mais um. A correção é pedir a relação de forma antecipada (uma consulta com junção ou uma consulta batida com `IN`). Para evitar a regressão, um teste deve afirmar que o número de consultas por requisição não depende do número de registros, usando um conjunto de dados maior no teste. A conclusão importante é que um teste com poucos dados não detecta esse tipo de defeito, e o tamanho do conjunto de teste faz parte da qualidade do teste.
 :::
 
+> [!tip] Continue na Aula 14
+> A aula [Investigação de bugs](14-investigacao-de-bugs.html) aplica este método a dez defeitos que passaram por revisão e testes.
+
 ## Resumo da aula {fa-square-check}
 
 - Leia o erro inteiro e procure a primeira linha de código seu na pilha.

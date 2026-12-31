@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Incidentes na AWS: investigar, corrigir e escrever o post-mortem · AWS na Prática · AcademicHub</title>
+<meta name="description" content="Seis incidentes de nuvem investigados passo a passo: disco cheio, reinício em laço, memória insuficiente, endpoint de S3, confiança OIDC e IP que mudou, com método de triagem, simulações e modelo de post-mortem.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚑</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="dsa/19-incidentes-aws">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao-geral" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-eye text-emerald-400 mr-2"></i>Visão geral</h2><div class="ah-prose"><p>Diagramas mostram a nuvem funcionando. Esta aula mostra a nuvem <strong>falhando</strong> e como descobrir por quê. São seis incidentes de um sistema fictício de agenda para clínicas, com uma API em contêiner no EC2, banco no RDS, telas no S3 com CloudFront e publicação pelo GitHub Actions.</p>
+<div class="ah-callout ah-callout-info mt-5"><i class="fa-solid fa-circle-info"></i><div><strong>Sobre os casos</strong> Empresa, identificadores, datas e valores são fictícios. Os mecanismos descritos são do comportamento documentado dos serviços.</div></div>
+<p>Ao final, você deverá ser capaz de:</p>
+<ul><li>separar sintoma, causa imediata e causa raiz;</li><li>usar métricas de recurso para descartar hipóteses;</li><li>buscar a evidência do lado que <strong>recusou</strong> a operação;</li><li>escrever um post-mortem que muda alguma coisa.</li></ul>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>ID</th><th>Tipo</th><th>Tema</th><th>Dificuldade</th><th>Seção</th></tr></thead><tbody><tr><td>CP-19-01</td><td>Teste de múltipla escolha</td><td>triagem</td><td>2/3</td><td>1. Método antes de comando</td></tr><tr><td>CP-19-02</td><td>Teste de múltipla escolha</td><td>disco</td><td>1/3</td><td>2. Caso 1: não há espaço no disco</td></tr><tr><td>CP-19-03</td><td>Teste de múltipla escolha</td><td>rede</td><td>3/3</td><td>4. Caso 3: o endpoint que fechou uma porta</td></tr><tr><td>CP-19-04</td><td>Teste de múltipla escolha</td><td>diagnóstico</td><td>2/3</td><td>5. Caso 4: &quot;não autorizado&quot;, e tudo parecia certo</td></tr><tr><td>CP-19-E1</td><td>Exercício discursivo</td><td>hipóteses</td><td>2/3</td><td>10. Exercícios</td></tr><tr><td>CP-19-E2</td><td>Exercício discursivo</td><td>post-mortem</td><td>3/3</td><td>10. Exercícios</td></tr></tbody></table></div><p class="text-sm text-slate-400 mt-3">Total: 6 testes (4 de múltipla escolha, 2 discursivos).</p></div></section>
+<section id="1-metodo-antes-de-comando" data-toc="1. Método antes de comando" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-compass text-emerald-400 mr-2"></i>1. Método antes de comando</h2><div class="ah-prose"><p>Sob pressão, a tendência é agir na primeira hipótese: "a máquina está lenta, aumente a máquina". Gregg (2013) propõe o método <strong>USE</strong>: para cada recurso, verifique utilização, saturação e erros. Ele obriga a olhar CPU, memória, disco e rede antes de escolher um culpado.</p>
+<div class="ah-diagram ah-card p-4 mt-4 overflow-x-auto"><div class="mermaid">
+flowchart LR
+    S["Sintoma&lt;br/&gt;o que a pessoa viu"] --&gt; L["Linha do tempo&lt;br/&gt;o que mudou antes?"]
+    L --&gt; H["Hipóteses&lt;br/&gt;pelo menos duas"]
+    H --&gt; E["Evidência que&lt;br/&gt;derruba uma delas"]
+    E --&gt; C["Correção"]
+    C --&gt; V["Verificação&lt;br/&gt;o sintoma sumiu?"]
+    V --&gt; P["Post-mortem"]
+    E -.-&gt; H
+</div></div>
+<p>O programa a seguir aplica a ideia a quatro situações que o usuário descreveria do mesmo jeito: "está travado".</p>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/incidentes/01-triagem.py</p><pre class="ah-code"><code>&quot;&quot;&quot;Triagem por recurso: o mesmo sintoma (lentidão) com três causas diferentes.&quot;&quot;&quot;
+
+REGRAS = [  # (hipótese, condição, próximo passo) - a primeira que casar vence
+    (&quot;reinício em laço&quot;, lambda m: m[&quot;reinicios&quot;] &gt;= 3, &quot;ler o log da PRIMEIRA subida que falhou&quot;),
+    (&quot;disco cheio&quot;, lambda m: m[&quot;disco_pct&quot;] &gt;= 95, &quot;du -xh / | sort -h | tail; docker system df&quot;),
+    (&quot;falta de memória (swap)&quot;, lambda m: m[&quot;cpu_pct&quot;] &lt; 20 and m[&quot;leituras_s&quot;] &gt; 200 and m[&quot;mem_livre_mb&quot;] &lt; 100,
+     &quot;medir o pico de memória do processo; CPU maior não ajuda&quot;),
+    (&quot;laço ou trava no código&quot;, lambda m: m[&quot;cpu_pct&quot;] &gt; 90 and m[&quot;leituras_s&quot;] &lt; 20,
+     &quot;capturar a pilha do processo; repetir com 1 worker&quot;),
+    (&quot;CPU insuficiente&quot;, lambda m: m[&quot;cpu_pct&quot;] &gt; 90, &quot;perfil de CPU e carga por requisição&quot;),
+]
+
+casos = {
+    &quot;máquina de build lenta&quot;: dict(cpu_pct=6, leituras_s=350, mem_livre_mb=40, disco_pct=60, reinicios=0),
+    &quot;testes parados há 5 h&quot;: dict(cpu_pct=100, leituras_s=2, mem_livre_mb=900, disco_pct=60, reinicios=0),
+    &quot;pico às 18h30&quot;: dict(cpu_pct=100, leituras_s=60, mem_livre_mb=300, disco_pct=70, reinicios=9),
+    &quot;publicação falha no pull&quot;: dict(cpu_pct=30, leituras_s=90, mem_livre_mb=300, disco_pct=99, reinicios=0),
+}
+for nome, m in casos.items():
+    hipotese, _, passo = next(r for r in REGRAS if r[1](m))
+    print(f&quot;{nome:&lt;25} CPU={m[&#x27;cpu_pct&#x27;]:&gt;3}% leituras/s={m[&#x27;leituras_s&#x27;]:&gt;3} -&gt; {hipotese}\n{&#x27;&#x27;:&lt;25} próximo passo: {passo}&quot;)</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>máquina de build lenta    CPU=  6% leituras/s=350 -&gt; falta de memória (swap)
+                          próximo passo: medir o pico de memória do processo; CPU maior não ajuda
+testes parados há 5 h     CPU=100% leituras/s=  2 -&gt; laço ou trava no código
+                          próximo passo: capturar a pilha do processo; repetir com 1 worker
+pico às 18h30             CPU=100% leituras/s= 60 -&gt; reinício em laço
+                          próximo passo: ler o log da PRIMEIRA subida que falhou
+publicação falha no pull  CPU= 30% leituras/s= 90 -&gt; disco cheio
+                          próximo passo: du -xh / | sort -h | tail; docker system df</code></pre></div>
+<div class="ah-callout ah-callout-tip mt-5"><i class="fa-solid fa-lightbulb"></i><div><strong>O par que mais ensina</strong> <strong>CPU baixa com muita leitura de disco</strong> sugere falta de memória: o sistema usa o disco como memória, e o processador fica esperando. <strong>CPU alta com disco parado</strong> sugere laço ou trava no código. Olhar só um dos números leva à conclusão errada.</div></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="2"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-19-01</span>Uma verificação de código que leva 2 minutos no seu computador demora 3 horas na máquina de build. A CPU fica em 5% e o disco lê sem parar. Qual é a hipótese mais forte?</p><button class="ah-quiz-opt">Faltam processadores.</button><button class="ah-quiz-opt">Os créditos de CPU acabaram.</button><button class="ah-quiz-opt">Falta memória, e a máquina está paginando para o disco.</button><button class="ah-quiz-opt">O código entrou em laço infinito.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Falta de CPU ou de créditos apareceria como processador saturado ou limitado, com o disco calmo. Compare também o pico de memória do processo com a memória da máquina.</p></div></div></section>
+<section id="2-caso-1-nao-ha-espaco-no-disco" data-toc="2. Caso 1: não há espaço no disco" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-hard-drive text-emerald-400 mr-2"></i>2. Caso 1: não há espaço no disco</h2><div class="ah-prose"><p><strong>Sintoma.</strong> A publicação falha com a mensagem genérica "script terminou com código 1". No log da máquina: <code>no space left on device</code>, durante o <code>docker pull</code>.</p>
+<p><strong>Primeira tentativa, sem efeito.</strong> A equipe trocou o tipo da instância por um maior. O erro continuou, porque tipo de instância define CPU e memória. O disco é um volume EBS à parte.</p>
+<p><strong>Segunda tentativa, também sem efeito.</strong> A equipe aumentou o volume no console. O sistema continuou mostrando o tamanho antigo, porque há três camadas:</p>
+<div class="ah-stepper mt-4"><pre class="ah-code ah-stepper-code"><code>1. volume EBS             aws ec2 modify-volume ...
+2. partição               sudo growpart /dev/nvme0n1 1
+3. sistema de arquivos    sudo xfs_growfs -d /
+conferir                  df -h /</code></pre><script type="application/json" class="ah-steps">[{"linha": 0, "titulo": "O volume", "texto": "O console altera só esta camada. O sistema operacional recebe um disco maior, com a mesma partição dentro."}, {"linha": 1, "titulo": "A partição", "texto": "<code>growpart<\/code> estica a partição até o fim do volume. Confira os nomes com <code>lsblk<\/code>, pois eles variam."}, {"linha": 2, "titulo": "O sistema de arquivos", "texto": "Só agora o Linux enxerga o espaço. Em XFS usa-se <code>xfs_growfs<\/code>; em ext4, <code>resize2fs<\/code>."}, {"linha": 3, "titulo": "A conferência", "texto": "O número que importa é o do <code>df<\/code>, na máquina certa."}]</script></div>
+<p><strong>Causa raiz.</strong> Nada removia as imagens antigas. Cada publicação deixava uma para trás, e o <code>pull</code> ainda precisa de espaço para a camada compactada e para a extraída ao mesmo tempo.</p>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/incidentes/02-disco-docker.py</p><pre class="ah-code"><code>&quot;&quot;&quot;Quantas publicações cabem em um disco que ninguém limpa? (valores ilustrativos, em GB)&quot;&quot;&quot;
+
+DISCO, SISTEMA, IMAGEM, COMPACTADA = 8.0, 3.2, 0.9, 0.35
+
+def publica(limpa_antes):
+    guardadas = 1                         # a imagem em uso
+    for n in range(1, 31):
+        if limpa_antes:
+            guardadas = 1                 # sobra só a que está rodando
+        # durante o pull convivem: imagens guardadas + camadas compactadas + nova extraída
+        pico = SISTEMA + guardadas * IMAGEM + COMPACTADA + IMAGEM
+        if pico &gt; DISCO:
+            return f&quot;falha na publicação {n}: pico de {pico:.2f} GB em um disco de {DISCO:.0f} GB&quot;
+        guardadas += 1
+    return f&quot;30 publicações sem falha, pico de {pico:.2f} GB&quot;
+
+print(&quot;sem limpeza:       &quot;, publica(False))
+print(&quot;limpeza antes do pull:&quot;, publica(True))</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>sem limpeza:        falha na publicação 4: pico de 8.05 GB em um disco de 8 GB
+limpeza antes do pull: 30 publicações sem falha, pico de 5.35 GB</code></pre></div>
+<p><strong>Correção.</strong> Remover imagens sem uso <strong>antes</strong> do <code>pull</code>, limitar o tamanho dos logs dos contêineres e criar um alarme de disco. Em instâncias EC2, a métrica de espaço em disco não vem pronta: ela exige o CloudWatch Agent.</p>
+<div class="ah-callout ah-callout-warn mt-5"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>Confirme em que máquina você está</strong> Parte do tempo foi gasta examinando a máquina de build, que tinha espaço, enquanto a cheia era a da API. Antes de qualquer diagnóstico, compare o id da instância com o que aparece na publicação que falhou.</div></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-19-02</span>O volume EBS passou de 8 para 30 GB no console, mas <code>df -h</code> ainda mostra 8 GB. O que falta?</p><button class="ah-quiz-opt">Trocar o tipo da instância.</button><button class="ah-quiz-opt">Expandir a partição e o sistema de arquivos dentro da máquina.</button><button class="ah-quiz-opt">Criar um novo bucket no S3.</button><button class="ah-quiz-opt">Apagar o volume e recomeçar.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O console altera a camada do volume. A partição e o sistema de arquivos continuam com o tamanho antigo até serem expandidos.</p></div></div></section>
+<section id="3-caso-2-o-pico-que-nao-era-de-usuarios" data-toc="3. Caso 2: o pico que não era de usuários" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-arrows-spin text-emerald-400 mr-2"></i>3. Caso 2: o pico que não era de usuários</h2><div class="ah-prose"><p><strong>Sintoma.</strong> Às 18h30 a CPU vai a 100%, o escalonamento automático cria outra máquina e o cliente comenta que "muita gente deve ter entrado".</p>
+<p><strong>Evidência.</strong> O banco estava a 5%. Se o pico fosse de usuários, ele subiria junto. A rede mostrava um volume de entrada alto, compatível com o download de uma imagem. A linha do tempo trazia uma publicação às 18h32.</p>
+<p><strong>Causa raiz.</strong> A versão nova exigia uma migração ainda não aplicada. A aplicação parava ao conferir o esquema, o Docker a reiniciava, e cada partida consumia toda a CPU. A verificação de saúde da publicação só procurava o estado <code>exited</code>; em laço, o contêiner aparece como <code>restarting</code>, e o script esperou o tempo máximo antes de desistir.</p>
+<p><strong>Correção.</strong> Aplicar a migração como etapa anterior e bloqueante, fazer a verificação falhar já no segundo reinício e registrar o motivo da parada na primeira linha do log.</p>
+<div class="ah-callout ah-callout-tip mt-5"><i class="fa-solid fa-lightbulb"></i><div><strong>Cruze duas métricas que deveriam andar juntas</strong> Usuários geram requisições, consultas e tráfego de saída. Se só a CPU subiu, procure algo que acontece dentro da máquina.</div></div></div></section>
+<section id="4-caso-3-o-endpoint-que-fechou-uma-porta" data-toc="4. Caso 3: o endpoint que fechou uma porta" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-door-closed text-emerald-400 mr-2"></i>4. Caso 3: o endpoint que fechou uma porta</h2><div class="ah-prose"><p><strong>Sintoma.</strong> Depois de uma mudança de rede feita para baratear o tráfego de imagens, a publicação passa a falhar com <code>AccessDenied</code> no <code>s3:GetObject</code>. Ninguém mexeu nas permissões da máquina.</p>
+<p><strong>Mecanismo.</strong> Um <em>gateway endpoint</em> de S3 acrescenta uma rota para os endereços do S3. Ela é mais específica que a rota padrão da internet, então <strong>todo</strong> o tráfego de S3 da sub-rede passa pelo endpoint e fica sujeito à política dele. O ECR guarda as camadas das imagens em um bucket da própria AWS, e a política do endpoint só liberava os buckets da empresa.</p>
+<div class="ah-diagram ah-card p-4 mt-4 overflow-x-auto"><div class="mermaid">
+flowchart LR
+    M["Máquina&lt;br/&gt;docker pull"] --&gt; R{"Tabela de rotas"}
+    R --&gt;|"destino S3: rota específica"| EP["Gateway endpoint&lt;br/&gt;com política"]
+    R --&gt;|"demais destinos: 0.0.0.0/0"| IGW["Internet gateway"]
+    EP --&gt;|permitido| B1["Buckets da empresa"]
+    EP --&gt;|"negado: fora da lista"| B2["Bucket de camadas do ECR"]
+</div></div>
+<p><strong>Correção.</strong> Incluir na política o bucket de camadas do ECR da região, cujo nome está na documentação, e listar os demais acessos feitos por serviços da AWS, como repositórios do sistema operacional e agentes.</p>
+<p><strong>Lição.</strong> Um recurso de rede pode mudar o caminho de tráfego que já funcionava. Antes de criar um endpoint, liste <strong>quem usa</strong> aquele serviço na sub-rede, inclusive o que não é da sua aplicação.</p>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-19-03</span>Por que o <code>docker pull</code> passou a falhar, se a rota para a internet continuou existindo?</p><button class="ah-quiz-opt">Porque o internet gateway foi apagado.</button><button class="ah-quiz-opt">Porque a rota do endpoint para os endereços do S3 é mais específica que 0.0.0.0/0 e passou a ser escolhida, com uma política que não liberava aquele bucket.</button><button class="ah-quiz-opt">Porque o Docker não funciona com endpoints.</button><button class="ah-quiz-opt">Porque o ECR não usa o S3.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O roteamento escolhe a rota mais específica. O ECR guarda as camadas no S3, e o tráfego foi desviado para o endpoint.</p></div></div></section>
+<section id="5-caso-4-nao-autorizado-e-tudo-parecia-certo" data-toc="5. Caso 4: &quot;não autorizado&quot;, e tudo parecia certo" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-id-badge text-emerald-400 mr-2"></i>5. Caso 4: "não autorizado", e tudo parecia certo</h2><div class="ah-prose"><p><strong>Sintoma.</strong> A primeira publicação de um repositório novo falha com <code>Not authorized to perform sts:AssumeRoleWithWebIdentity</code>. A função existe, o provedor está cadastrado e o nome do repositório confere.</p>
+<p><strong>Onde estava a resposta.</strong> O log do GitHub só diz "não autorizado". O <strong>CloudTrail</strong>, do lado de quem recusou, registra a tentativa com a identidade recebida:</p>
+<pre class="ah-code"><code>a função exigia:  repo:clinica-exemplo/agenda:environment:producao
+o token trazia:   repo:clinica-exemplo@1001/agenda@2002:environment:producao</code></pre>
+<p>O GitHub passou a incluir ids imutáveis da organização e do repositório no campo <code>sub</code>. Segundo a documentação, o formato é o padrão em repositórios criados após 15 de julho de 2026 e também passa a valer nos que forem renomeados ou transferidos depois dessa data. O motivo é de segurança: se um nome for abandonado e registrado por outra pessoa, o id não coincide.</p>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/incidentes/03-confianca-oidc.py</p><pre class="ah-code"><code>&quot;&quot;&quot;Política de confiança: o que cada comparação aceita.&quot;&quot;&quot;
+from fnmatch import fnmatchcase
+
+NOME = &quot;repo:clinica-exemplo/agenda:environment:producao&quot;
+COM_ID = &quot;repo:clinica-exemplo@1001/agenda@2002:environment:producao&quot;
+
+pedidos = {
+    &quot;formato antigo&quot;: NOME,
+    &quot;formato com ids&quot;: COM_ID,
+    &quot;outra branch, sem ambiente&quot;: &quot;repo:clinica-exemplo/agenda:ref:refs/heads/teste&quot;,
+    &quot;organização parecida&quot;: &quot;repo:clinica-exemplo-falsa/agenda:environment:producao&quot;,
+}
+politicas = {
+    &quot;StringEquals, um valor&quot;: lambda s: s == NOME,
+    &quot;StringEquals, lista&quot;: lambda s: s in (NOME, COM_ID),
+    &quot;StringLike com curinga largo&quot;: lambda s: fnmatchcase(s, &quot;repo:clinica-exemplo*&quot;),
+}
+for politica, aceita in politicas.items():
+    print(politica)
+    for nome, sub in pedidos.items():
+        print(f&quot;   {&#x27;ACEITA&#x27; if aceita(sub) else &#x27;recusa&#x27;}  {nome}&quot;)</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>StringEquals, um valor
+   ACEITA  formato antigo
+   recusa  formato com ids
+   recusa  outra branch, sem ambiente
+   recusa  organização parecida
+StringEquals, lista
+   ACEITA  formato antigo
+   ACEITA  formato com ids
+   recusa  outra branch, sem ambiente
+   recusa  organização parecida
+StringLike com curinga largo
+   ACEITA  formato antigo
+   ACEITA  formato com ids
+   ACEITA  outra branch, sem ambiente
+   ACEITA  organização parecida</code></pre></div>
+<p>A lista com os dois formatos exatos resolve sem afrouxar. O curinga largo também "resolve", e abre a produção para qualquer branch e até para outra organização com nome parecido.</p>
+<div class="ah-callout ah-callout-warn mt-5"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>A correção mais rápida pode ser a pior</strong> Diante de um "não autorizado", trocar a regra por um <code>*</code> faz o erro sumir. Descubra primeiro qual valor chegou e libere exatamente esse.</div></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-19-04</span>Um serviço recusa sua chamada com uma mensagem genérica. Onde procurar primeiro o motivo exato?</p><button class="ah-quiz-opt">No código de quem chamou.</button><button class="ah-quiz-opt">No registro de quem recusou, como o CloudTrail no caso do IAM e do STS.</button><button class="ah-quiz-opt">No painel de custos.</button><button class="ah-quiz-opt">No histórico de commits.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Quem recusa sabe qual condição falhou e o que recebeu. Quem chama costuma receber só o resultado, sem detalhes, por segurança.</p></div></div></section>
+<section id="6-caso-5-o-painel-morreu-depois-de-um-religamento" data-toc="6. Caso 5: o painel morreu depois de um religamento" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-plug-circle-xmark text-emerald-400 mr-2"></i>6. Caso 5: o painel morreu depois de um religamento</h2><div class="ah-prose"><p><strong>Sintoma.</strong> A tela administrativa carrega, mas nenhuma chamada responde. O pipeline mostra a última publicação em verde.</p>
+<p><strong>Causa raiz.</strong> A máquina havia sido parada e ligada de novo. O IP público automático de uma instância muda nesse processo, e o CloudFront ainda apontava para o endereço antigo. Alguém tinha resolvido isso antes, reservando um Elastic IP, mas a mudança existia só no template da máquina de uma pessoa. A publicação seguinte, feita a partir do repositório, desfez a correção.</p>
+<p><strong>Correção.</strong> Levar o endereço fixo para o template versionado e, quando o orçamento permitir, colocar um balanceador entre a CDN e as máquinas.</p>
+<p><strong>Lições.</strong> Infraestrutura fora do repositório é provisória, mesmo que funcione. E "pipeline verde" quer dizer que as etapas <strong>executadas</strong> passaram: a etapa de publicação pode ter sido pulada.</p></div></section>
+<section id="7-caso-6-o-alarme-que-ninguem-recebeu" data-toc="7. Caso 6: o alarme que ninguém recebeu" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-bell-slash text-emerald-400 mr-2"></i>7. Caso 6: o alarme que ninguém recebeu</h2><div class="ah-prose"><p><strong>Sintoma.</strong> Um incidente durou horas, embora existissem oito alarmes configurados.</p>
+<p><strong>Causa raiz.</strong> Os alarmes publicavam em um tópico do SNS <strong>sem nenhum assinante confirmado</strong>. A inscrição por e-mail só vale depois que a pessoa clica no link de confirmação.</p>
+<p><strong>Correção.</strong> Inscrever e confirmar os destinatários, e <strong>disparar um alarme de propósito</strong> a cada trimestre. Um alerta que nunca foi testado é uma suposição.</p></div></section>
+<section id="8-criar-a-pilha-do-zero-erros-em-sequencia" data-toc="8. Criar a pilha do zero: erros em sequência" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-layer-group text-emerald-400 mr-2"></i>8. Criar a pilha do zero: erros em sequência</h2><div class="ah-prose"><p>Ao criar uma pilha no CloudFormation pela primeira vez, os erros aparecem um de cada vez, e cada tentativa custa minutos. Vale conferir antes:</p>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>Mensagem</th><th>Causa</th><th>Prevenção</th></tr></thead><tbody><tr><td><code>mapping values are not allowed</code></td><td>YAML com dois-pontos sem aspas ou recuo errado</td><td><code>cfn-lint</code> no computador</td></tr><tr><td>O bucket já existe</td><td>O nome é global, e a pilha não adota recursos existentes</td><td>Receber o bucket por parâmetro ou importar</td></tr><tr><td><code>not authorized to perform</code></td><td>Falta uma ação indireta, como <code>Describe*</code>, marcação ou <code>iam:PassRole</code></td><td>Função de implantação revisada por serviço</td></tr><tr><td>Descrição inválida no <em>security group</em></td><td>Acentos e símbolos não aceitos</td><td>Texto simples, sem acento</td></tr><tr><td><code>ROLLBACK_COMPLETE</code></td><td>A primeira criação falhou e a pilha não aceita atualização</td><td>Apagar a pilha vazia e recriar</td></tr><tr><td>Senha do banco recusada</td><td>O parâmetro guardado não atende à regra do serviço</td><td>Validar parâmetros antes de publicar</td></tr></tbody></table></div></div></section>
+<section id="9-o-post-mortem" data-toc="9. O post-mortem" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-file-signature text-emerald-400 mr-2"></i>9. O post-mortem</h2><div class="ah-prose"><p>Allspaw (2012) defende o post-mortem <strong>sem culpados</strong>: se a pessoa teme punição, ela omite justamente o detalhe que evitaria a repetição. O livro de SRE do Google dedica um capítulo ao tema.</p>
+<pre class="ah-code"><code>Título:        Publicações falharam por disco cheio
+Impacto:       2 h sem publicar; nenhuma indisponibilidade para o usuário
+Linha do tempo: 14h02 primeira falha · 14h40 troca de instância (sem efeito) · ...
+Causa raiz:    imagens antigas nunca eram removidas
+O que ajudou:  o log da máquina trazia a mensagem exata
+O que atrapalhou: a ferramenta de publicação mostrava só &quot;código 1&quot;
+Ações:         [dono, prazo] limpeza antes do pull
+               [dono, prazo] alarme de disco em 80%, testado
+Como saberemos: 30 publicações seguidas sem intervenção</code></pre>
+<div class="ah-callout ah-callout-tip mt-5"><i class="fa-solid fa-lightbulb"></i><div><strong>Teste das ações</strong> "Ter mais atenção" não é uma ação. Se a mesma pessoa, cansada, às 18h de sexta, puder repetir o erro, a ação ainda não resolveu.</div></div></div></section>
+<section id="10-exercicios" data-toc="10. Exercícios" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>10. Exercícios</h2><div class="ah-prose"><div class="ah-card p-5 mt-4"><p class="text-sm text-white font-semibold mb-2"><span class="ah-badge ah-badge-slate mr-2">CP-19-E1</span>Exercício · dificuldade 2/3</p><div class="ah-prose"><p>Uma API responde em 90 ms durante o dia. Todo dia às 3h ela passa de 4 s por vinte minutos. Liste três hipóteses e uma evidência capaz de derrubar cada uma.</p></div><details class="mt-3"><summary class="cursor-pointer text-sm text-emerald-300 font-semibold">Ver gabarito</summary><div class="ah-prose mt-3"><p>(1) Uma tarefa noturna disputa o banco: derruba-se vendo que não há tarefa nesse horário ou que a CPU e o disco do banco não mudam. (2) A janela de backup afeta o armazenamento: compare com o horário configurado e com a latência de disco. (3) Um robô externo faz muitas requisições: derruba-se se a contagem não sobe. A resposta forte propõe evidências que possam <strong>negar</strong> a hipótese, e não só confirmá-la.</p></div></details></div>
+<div class="ah-card p-5 mt-4"><p class="text-sm text-white font-semibold mb-2"><span class="ah-badge ah-badge-slate mr-2">CP-19-E2</span>Exercício · dificuldade 3/3</p><div class="ah-prose"><p>Escreva o post-mortem do caso 5 com cinco linhas de linha do tempo e três ações. Pelo menos uma ação deve impedir que outra correção fique só no computador de alguém.</p></div><details class="mt-3"><summary class="cursor-pointer text-sm text-emerald-300 font-semibold">Ver gabarito</summary><div class="ah-prose mt-3"><p>Uma linha do tempo possível: máquina parada; máquina religada com outro IP; painel sem resposta; publicação verde sem efeito; endereço fixo restaurado. Ações: colocar o Elastic IP no template do repositório; criar uma verificação periódica de <em>drift</em> da pilha com aviso ao time; criar um teste externo que chama a API pelo endereço público a cada cinco minutos. A segunda ação trata a causa organizacional: alteração fora do repositório.</p></div></details></div></div></section>
+<section id="11-no-mercado-de-trabalho" data-toc="11. No mercado de trabalho" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-briefcase text-emerald-400 mr-2"></i>11. No mercado de trabalho</h2><div class="ah-prose"><p>Vagas de SRE, DevOps e plataforma costumam incluir uma entrevista de <em>troubleshooting</em>: o entrevistador descreve um sintoma e responde às suas perguntas. O que conta é a ordem das perguntas e a disposição de descartar a própria hipótese. Um portfólio com dois post-mortems bem escritos de projetos pessoais mostra isso melhor que uma lista de serviços.</p>
+<p><strong>Para pesquisar:</strong> método USE, <em>crash loop</em>, <em>swap</em>, <em>longest prefix match</em>, CloudTrail <em>event history</em>, <em>drift detection</em>, <em>blameless post-mortem</em>.</p></div></section>
+<section id="resumo-da-aula" data-toc="Resumo da aula" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-square-check text-emerald-400 mr-2"></i>Resumo da aula</h2><div class="ah-prose"><ul><li>O sintoma é igual em causas diferentes; duas métricas cruzadas separam as hipóteses.</li><li>Tipo de instância não muda o disco; aumentar o disco envolve três camadas.</li><li>Rotas específicas desviam tráfego que já funcionava.</li><li>A evidência está do lado que recusou.</li><li>Correção fora do repositório será desfeita. Alarme não testado não existe.</li></ul></div></section>
+<section id="referencias" data-toc="Referências" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-emerald-400 mr-2"></i>Referências</h2><div class="ah-prose"><p><strong>Acadêmicas e livros</strong></p>
+<ul><li>BEYER, B. et al. (ed.). <em>Site Reliability Engineering</em>. Sebastopol: O'Reilly, 2016. <a href="https://sre.google/sre-book/effective-troubleshooting/" target="_blank" rel="noopener" class="text-sky-400 hover:underline">Capítulo sobre diagnóstico</a> e <a href="https://sre.google/sre-book/postmortem-culture/" target="_blank" rel="noopener" class="text-sky-400 hover:underline">capítulo sobre post-mortem</a></li><li>GREGG, B. Thinking methodically about performance. <em>Communications of the ACM</em>, v. 56, n. 2, p. 45–51, 2013. <a href="https://www.brendangregg.com/usemethod.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">Método USE</a></li></ul>
+<p><strong>Prática e mercado</strong></p>
+<ul><li>ALLSPAW, J. Blameless postmortems and a just culture. <em>Etsy Code as Craft</em>, 2012.</li><li>AWS. <em>Expandir o sistema de arquivos após aumentar o volume</em>. <a href="https://docs.aws.amazon.com/ebs/latest/userguide/recognize-expanded-volume-linux.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">docs.aws.amazon.com</a></li><li>AWS. <em>Amazon ECR e endpoints de VPC</em>. <a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/vpc-endpoints.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">docs.aws.amazon.com</a></li><li>AWS. <em>Solução de problemas do CloudFormation</em>. <a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/troubleshooting.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">docs.aws.amazon.com</a></li><li>AWS. <em>Histórico de eventos do CloudTrail</em>. <a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/view-cloudtrail-events.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">docs.aws.amazon.com</a></li><li>DOCKER. <em>docker system prune</em>. <a href="https://docs.docker.com/reference/cli/docker/system/prune/" target="_blank" rel="noopener" class="text-sky-400 hover:underline">docs.docker.com</a></li><li>GITHUB. <em>Referência de OpenID Connect</em>. <a href="https://docs.github.com/en/actions/reference/security/oidc" target="_blank" rel="noopener" class="text-sky-400 hover:underline">docs.github.com</a></li></ul></div></section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+</body>
+</html>

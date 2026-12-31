@@ -4,8 +4,8 @@
 <script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Observabilidade e operação: métricas, logs, alarmes e SLO · Design System em AWS · AcademicHub</title>
-<meta name="description" content="Os três pilares da observabilidade, SLI e SLO com orçamento de erro, alarmes do CloudWatch bem calibrados, consultas em Logs Insights e runbooks para incidentes.">
+<title>Observabilidade e operação: métricas, logs, alarmes e SLO · AWS na Prática · AcademicHub</title>
+<meta name="description" content="Os três pilares da observabilidade, SLI e SLO com orçamento de erro, alarmes do CloudWatch e Grafana Alerting, escolha de ferramentas, consultas em Logs Insights, runbooks e argumentação técnica em reuniões.">
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
@@ -44,7 +44,9 @@
       <li>definir um SLI e um SLO, e calcular o orçamento de erro de um mês;</li>
       <li>criar alarmes que avisam sem gerar ruído, com duas janelas de avaliação;</li>
       <li>consultar logs com Logs Insights para encontrar a causa de uma falha;</li>
-      <li>escrever um runbook que guia quem está de plantão.</li>
+      <li>escrever um runbook que guia quem está de plantão;</li>
+      <li>comparar ferramentas de mercado (Grafana, stack aberta, serviços nativos da AWS e SaaS) e escolher a combinação certa para o contexto do produto;</li>
+      <li>argumentar e negociar decisões de observabilidade e alertas em reuniões técnicas com base em SLO, ação esperada, custo e autonomia do time.</li>
     </ul>
   </div>
 </section>
@@ -1072,6 +1074,153 @@ export function log(
   </div>
 </section>
 
+<section id="projeto-ferramentas" data-toc="Projeto: ferramentas e Grafana" class="ah-card p-6 sm:p-8 ah-reveal">
+  <h2 class="ah-h2 mb-3"><i class="fa-solid fa-toolbox text-orange-400 mr-2"></i>Ferramentas na prática: Grafana, stack aberta e escolha por contexto</h2>
+  <div class="ah-prose">
+    <p>
+      Antes de escolher uma ferramenta, é preciso separar a <strong>coleta</strong>, o <strong>armazenamento</strong> e a <strong>visualização</strong>.
+      O <strong>Grafana</strong> é a camada de visualização e alertas unificados (<em>Grafana Alerting</em>) — ele não é o banco onde os dados nascem.
+      Na prática, o Grafana se conecta a múltiplas fontes de dados (<em>data sources</em>) como Prometheus ou Mimir (métricas), Loki (logs),
+      Tempo ou Jaeger (traces), CloudWatch, Elasticsearch e bancos SQL, permitindo enxergar tudo em um só lugar.
+    </p>
+  </div>
+  <div class="overflow-x-auto ah-card mt-4">
+    <table class="ah-table">
+      <thead><tr><th>Abordagem / Ferramenta</th><th>Papel na arquitetura</th><th>Quando faz sentido</th><th>Ponto de atenção (trade-off)</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>OpenTelemetry (OTel)</strong></td>
+          <td>Camada neutra de instrumentação e coleta (métricas, logs e traces)</td>
+          <td>Quase sempre: evita dependência de fornecedor (<em>vendor lock-in</em>)</td>
+          <td>Exige padronização de nomes e configuração do coletor (ex.: ADOT)</td>
+        </tr>
+        <tr>
+          <td><strong>Nativa AWS</strong><br>(CloudWatch + X-Ray + ADOT)</td>
+          <td>Armazenamento, painéis, logs, traces e alarmes gerenciados</td>
+          <td>Projetos 100% AWS que buscam menor esforço operacional</td>
+          <td>Custo de ingestão de logs e métricas customizadas exige retenção e cardinalidade sob controle</td>
+        </tr>
+        <tr>
+          <td><strong>Ecossistema Grafana / LGTM</strong><br>(Grafana + Prometheus/Mimir + Loki + Tempo)</td>
+          <td>Visualização unificada, alertas e correlação métrica → log → trace</td>
+          <td>Ambientes multi-cloud, Kubernetes ou times que querem painéis unificados e código aberto</td>
+          <td>Auto-hospedar exige operação dedicada; alternativas gerenciadas (Amazon Managed Grafana / Grafana Cloud) têm custo por série/uso</td>
+        </tr>
+        <tr>
+          <td><strong>SaaS integrado</strong><br>(Datadog, New Relic, Dynatrace)</td>
+          <td>Plataforma pronta com correlação, APM e alertas integrados</td>
+          <td>Times que priorizam velocidade de adoção e têm orçamento para licença</td>
+          <td>A fatura escala rápido com volume de logs, número de hosts e alta cardinalidade</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="ah-prose mt-5">
+    <p><strong>Quatro regras para usar Grafana e Grafana Alerting bem:</strong></p>
+    <ul>
+      <li><strong>Painéis orientados a decisão:</strong> separe a visão de saúde geral (sinais dourados / RED) da visão de diagnóstico de recursos (USE). Evite “murais de vaidade” com dezenas de gráficos sem pergunta clara.</li>
+      <li><strong>Correlação clicável:</strong> use <code>traceId</code> nos logs e <em>exemplars</em> nas métricas para sair de um pico no gráfico do Grafana direto para o trace e os logs exatos daquela requisição.</li>
+      <li><strong>Observabilidade como código:</strong> versionar painéis e regras de alerta em arquivos (YAML/JSON, Terraform ou GitOps) evita alterações manuais na interface que ninguém lembra por que existem.</li>
+      <li><strong>Alertas higienizados:</strong> use janela de confirmação (<code>for: 10m</code> ou regra de duas janelas), separe roteamento via <em>Notification Policies</em> entre severidade <code>page</code> (plantão) e <code>ticket</code> (horário comercial), e inclua link obrigatório para o runbook nas anotações.</li>
+    </ul>
+  </div>
+  <p class="text-xs font-bold text-orange-300 mt-5 mb-2">Em YAML · regra de alerta baseada em sintoma no Grafana Alerting</p>
+<pre class="ah-code"><code>groups:
+  - name: catalogo-slo
+    interval: 1m
+    rules:
+      - alert: TaxaErro5xxCatalogoAlta
+        expr: |
+          (
+            sum(rate(http_server_requests_total{service="catalogo", status=~"5.."}[5m]))
+            /
+            sum(rate(http_server_requests_total{service="catalogo"}[5m]))
+          ) &gt; 0.01
+        for: 10m
+        labels:
+          severity: page
+          owner: time-catalogo
+        annotations:
+          summary: "Taxa de erro 5xx acima de 1% no catálogo por 10 min"
+          runbook_url: "https://docs.interna/runbooks/catalogo-5xx"</code></pre>
+  <div class="ah-prose mt-3 text-sm">
+    <p>
+      <strong>Por que funciona:</strong> a regra avalia o sintoma percebido pelo usuário (fração de erros 5xx acima de 1%), exige persistência de
+      10 minutos (<code>for: 10m</code>) para filtrar picos passageiros, define severidade e dono explícitos (<code>owner</code>) e entrega o link
+      do runbook junto com o alerta. Sem esses campos, a regra vira ruído e perde confiabilidade.
+    </p>
+  </div>
+</section>
+
+<section id="projeto-argumentacao" data-toc="Projeto: como argumentar em reuniões" class="ah-card p-6 sm:p-8 ah-reveal">
+  <h2 class="ah-h2 mb-3"><i class="fa-solid fa-comments text-orange-400 mr-2"></i>Como argumentar e defender decisões de observabilidade</h2>
+  <div class="ah-prose">
+    <p>
+      Em projetos reais, colegas de outras equipes, SRE/Plataforma ou gestores frequentemente propõem novos dashboards, ferramentas ou alertas
+      sem enxergar todo o contexto, o orçamento ou o roadmap do seu produto. Uma postura madura combina <strong>abertura para pontos cegos reais</strong>
+      com <strong>critérios objetivos de trade-off</strong> — evitando tanto ficar na defensiva quanto aceitar mudanças que geram ruído ou trabalho não planejado.
+    </p>
+
+    <h3 class="ah-h3 mt-6 mb-2">1. Descubra a motivação real antes de discutir ferramenta</h3>
+    <p>
+      Reuniões sobre “colocar Grafana e alertas” quase sempre nascem de um de quatro motivos: uma dor que respingou em outro time, um incidente
+      recente, uma iniciativa de padronização da empresa ou uma boa prática que funcionou em outra equipe. Antes de opinar sobre implementação, pergunte:
+    </p>
+    <ul>
+      <li><em>“Qual problema ou incidente específico motivou essa conversa?”</em></li>
+      <li><em>“Hoje o seu time sofreu impacto por falta de visibilidade em algum ponto do nosso serviço?”</em></li>
+      <li><em>“Qual decisão esse painel ou alerta nos ajudaria a tomar mais rápido?”</em></li>
+    </ul>
+
+    <h3 class="ah-h3 mt-6 mb-2">2. Avalie toda sugestão com quatro critérios objetivos</h3>
+    <ul>
+      <li><strong>Impacto no usuário / SLO:</strong> mede um sintoma real ou apenas uma causa interna barulhenta?</li>
+      <li><strong>Ação clara:</strong> se esse alerta disparar às 3h da manhã, qual é o próximo passo imediato de quem receber?</li>
+      <li><strong>Custo e cardinalidade:</strong> qual o impacto em volume de logs, séries temporais e licença?</li>
+      <li><strong>Esforço de manutenção e dono:</strong> quem calibra, testa e atualiza a regra quando o serviço mudar?</li>
+    </ul>
+
+    <h3 class="ah-h3 mt-6 mb-2">3. Situações comuns em reuniões e como argumentar</h3>
+  </div>
+  <div class="overflow-x-auto ah-card mt-3">
+    <table class="ah-table">
+      <thead><tr><th>Situação comum</th><th>Risco técnico</th><th>Como argumentar com postura sênior</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>Prescrição de muitos alertas internos</strong><br>(“Alerte CPU, memória e cada rota”)</td>
+          <td>Fadiga de alerta e perda de confiança no plantão</td>
+          <td>“Alertas de plantão devem focar em sintomas ligados ao SLO e com ação clara. CPU e memória ficam melhores em painéis de diagnóstico (USE) para investigar a causa.”</td>
+        </tr>
+        <tr>
+          <td><strong>Proposta complexa demais</strong><br>(<em>over-engineering</em>)</td>
+          <td>Alto custo de implantação e manutenção sem retorno imediato</td>
+          <td>“A arquitetura é completa, mas pesada para o momento atual. Qual seria o recorte 80/20 que cobre o maior risco agora sem travar o roadmap?”</td>
+        </tr>
+        <tr>
+          <td><strong>Falha real que afetou outro time</strong></td>
+          <td>Ignorar a dor e repetir o incidente na fronteira entre serviços</td>
+          <td>“Obrigado por trazer esse ponto. Vamos alinhar exatamente qual sinal ou contrato de fronteira precisamos monitorar juntos para evitar recorrência.”</td>
+        </tr>
+        <tr>
+          <td><strong>“Quanto mais dados e logs, melhor”</strong></td>
+          <td>Explosão de custo (cardinalidade/retenção) e ruído na investigação</td>
+          <td>“Logs em excesso e rótulos sem limite encarecem a conta e atrapalham achar a causa. Preferimos logs estruturados com <code>traceId</code>, retenção definida e métricas enxutas.”</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="ah-prose mt-5">
+    <h3 class="ah-h3 mt-2 mb-2">4. Cinco entregáveis para garantir ao fechar a reunião</h3>
+    <ol>
+      <li><strong>Motivo ou dor validados:</strong> alinhamento claro sobre o problema real que está sendo resolvido.</li>
+      <li><strong>Referência concreta do outro time:</strong> link de um dashboard, alerta ou runbook que já funcione bem na prática.</li>
+      <li><strong>Inventário do que já existe na empresa:</strong> quais <em>data sources</em>, licenças e coletores já estão disponíveis para evitar duplicar infraestrutura.</li>
+      <li><strong>Recorte mínimo viável (80/20):</strong> os poucos painéis e alertas de maior impacto e menor ruído para começar.</li>
+      <li><strong>Autonomia e dono explícitos:</strong> deixar registrado que a equipe responsável pelo produto avalia esforço, prioriza no backlog e retorna com o plano.</li>
+    </ol>
+  </div>
+</section>
+
 <section id="projeto-checklist" data-toc="Projeto: checklist de observabilidade" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-3"><i class="fa-solid fa-square-check text-orange-400 mr-2"></i>Checklist de observabilidade do projeto</h2>
   <p class="text-sm text-slate-300 mb-4">Use esta lista antes de considerar um serviço pronto para produção. Cada item tem um motivo, e a ausência de qualquer um deles deve ser justificada e registrada.</p>
@@ -1168,7 +1317,22 @@ export function log(
       <dd class="text-slate-300 mb-3">Tempo médio para detectar (MTTD) e tempo médio para restaurar o serviço (MTTR) após um incidente.</dd>
       <dt class="font-semibold text-white">Relato pós-incidente</dt>
       <dd class="text-slate-300 mb-3">Documento sem culpados que descreve a cronologia, a causa e as ações preventivas, com responsável e prazo para cada uma.</dd>
+      <dt class="font-semibold text-white">Grafana</dt>
+      <dd class="text-slate-300 mb-3">Camada de visualização e alertas que consulta múltiplas fontes de dados (Prometheus, Loki, Tempo, CloudWatch, bancos SQL) em painéis unificados.</dd>
+      <dt class="font-semibold text-white">Fadiga de alerta (alert fatigue)</dt>
+      <dd class="text-slate-300 mb-3">Efeito causado por excesso de alertas ruidosos ou sem ação clara, que leva a equipe a ignorar avisos críticos reais.</dd>
   </dl>
+</section>
+
+<!-- ============================ CASO PRÁTICO ============================ -->
+<section id="caso-pratico" data-toc="Caso prático" class="ah-card p-6 sm:p-8 ah-reveal">
+  <h2 class="ah-h2 mb-3"><i class="fa-solid fa-screwdriver-wrench text-orange-400 mr-2"></i>Caso prático: o alarme que ninguém recebeu</h2>
+  <div class="ah-prose">
+    <p><strong>Sintoma.</strong> O alarme mudou para o estado de alerta na hora certa. Ninguém soube, porque o tópico de notificação não tinha assinante confirmado.</p>
+    <p><strong>Causa.</strong> O teste parou no painel. Faltou verificar o caminho até uma pessoa: alarme, tópico, assinatura confirmada, caixa de entrada.</p>
+    <p><strong>Solução.</strong> Dispare o alarme de propósito e só considere pronto quando alguém confirmar que recebeu. Repita o teste quando a equipe mudar.</p>
+    <p>Continue em: <a href="../../design-system-aws/topicos/19-incidentes-aws.html" class="text-cyan-400 hover:underline">Incidentes na AWS</a>. O cenário é fictício e serve apenas ao estudo.</p>
+  </div>
 </section>
 
 <section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
@@ -1195,6 +1359,20 @@ export function log(
       <button class="ah-quiz-opt">Cerca de 7 horas</button>
       <p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Correto. 0,1% de 43.200 minutos é 43,2 minutos. Quatro minutos corresponde a 99,99%, e sete horas a 99%.</p>
     </div>
+    <div class="ah-quiz ah-card p-5" data-answer="1">
+      <p class="ah-quiz-q text-sm text-white font-semibold mb-3">Qual é o papel do Grafana em uma arquitetura de observabilidade?</p>
+      <button class="ah-quiz-opt">Substituir a instrumentação do código para que a aplicação não precise emitir métricas nem logs</button>
+      <button class="ah-quiz-opt">Atuar como camada de visualização e alertas conectada a fontes de dados como Prometheus, Loki, Tempo ou CloudWatch</button>
+      <button class="ah-quiz-opt">Armazenar gratuitamente toda a telemetria sem limites de retenção ou cardinalidade</button>
+      <p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Correto. O Grafana unifica painéis e regras de alerta consultando fontes de dados externas; a instrumentação (como OpenTelemetry) e o armazenamento continuam em camadas separadas.</p>
+    </div>
+    <div class="ah-quiz ah-card p-5" data-answer="2">
+      <p class="ah-quiz-q text-sm text-white font-semibold mb-3">Um colega de outra equipe sugere criar alertas de plantão para CPU acima de 80% em todos os servidores. Qual é o argumento técnico mais sólido?</p>
+      <button class="ah-quiz-opt">Aceitar imediatamente todos os alertas sugeridos, pois mais alertas sempre significam mais segurança</button>
+      <button class="ah-quiz-opt">Recusar a sugestão sem explicação porque ele não faz parte da equipe</button>
+      <button class="ah-quiz-opt">Explicar que alertas de plantão devem focar em sintomas percebidos pelo usuário/SLO com ação clara para evitar fadiga de alerta; CPU pertence a um painel de diagnóstico USE</button>
+      <p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Correto. Usar critérios objetivos (sintoma vs. causa, ação esperada e fadiga de alerta) protege o plantão sem fechar a porta para boas sugestões externas.</p>
+    </div>
   </div>
 </section>
 
@@ -1205,6 +1383,8 @@ export function log(
     <li>SLO é medido do lado do usuário; o orçamento de erro em minutos é a unidade que o time entende.</li>
     <li>Alarme sem ação é painel: use duas janelas e sempre aponte para um runbook.</li>
     <li>Runbook tem tempo por passo e condição de saída; incidente se fecha com ação preventiva.</li>
+    <li>Escolha a ferramenta conforme o contexto: OpenTelemetry evita travamento em fornecedor; Grafana unifica visualização e alertas sobre fontes como Prometheus, Loki, Tempo e CloudWatch.</li>
+    <li>Em reuniões técnicas entre times, argumente com critérios objetivos — SLO, ação clara, custo e manutenção — acolhendo pontos cegos reais e mantendo a decisão de priorização com o dono do produto.</li>
   </ul>
 </section>
 
@@ -1227,6 +1407,7 @@ export function log(
     <li>GOOGLE. <em>Web Vitals</em>. web.dev/articles/vitals. Limiares de LCP, INP e CLS usados nesta página.</li>
     <li>BRASIL. <em>Lei nº 13.709, de 14 de agosto de 2018</em> (Lei Geral de Proteção de Dados Pessoais). Artigos 6º e 46.</li>
     <li>CIS. <em>CIS Amazon Web Services Foundations Benchmark</em>. cisecurity.org. Recomendações de alertas sobre o CloudTrail.</li>
+    <li>GRAFANA LABS. <em>Grafana Documentation</em>: Data sources e Grafana Alerting. grafana.com/docs.</li>
   </ul>
 </section>
 

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Banco em evolução: migrações sem parada e dados de vários clientes · Modelagem de Dados e SQL · AcademicHub</title>
+<meta name="description" content="Como mudar o esquema com o sistema no ar, conferir a ordem entre banco e aplicação e impedir que um cliente veja dados de outro, com simulações executáveis, checklist e exercícios.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧬</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="bd/18-migracoes-multicliente">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao-geral" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-eye text-emerald-400 mr-2"></i>Visão geral</h2><div class="ah-prose"><p>O modelo de dados de um sistema em uso nunca fica pronto. Colunas mudam de nome, tabelas se dividem e novos clientes chegam. Esta aula trata de dois riscos dessa fase: <strong>quebrar o sistema ao mudar o esquema</strong> e <strong>misturar dados de clientes</strong> que dividem o mesmo banco.</p>
+<p>O cenário continua sendo uma plataforma fictícia de agenda, usada por várias clínicas.</p>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>ID</th><th>Tipo</th><th>Tema</th><th>Dificuldade</th><th>Seção</th></tr></thead><tbody><tr><td>CP-18-01</td><td>Teste de múltipla escolha</td><td>expandir e contrair</td><td>2/3</td><td>1. A migração que derruba o sistema</td></tr><tr><td>CP-18-02</td><td>Teste de múltipla escolha</td><td>isolamento</td><td>2/3</td><td>2. Vários clientes no mesmo banco</td></tr><tr><td>CP-18-E1</td><td>Exercício discursivo</td><td>expandir e contrair</td><td>2/3</td><td>5. Exercícios</td></tr><tr><td>CP-18-E2</td><td>Exercício discursivo</td><td>isolamento</td><td>3/3</td><td>5. Exercícios</td></tr></tbody></table></div><p class="text-sm text-slate-400 mt-3">Total: 4 testes (2 de múltipla escolha, 2 discursivos).</p></div></section>
+<section id="1-a-migracao-que-derruba-o-sistema" data-toc="1. A migração que derruba o sistema" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-triangle-exclamation text-emerald-400 mr-2"></i>1. A migração que derruba o sistema</h2><div class="ah-prose"><h3 class="ah-h3 mt-6">1.1 O incidente</h3>
+<p>Uma versão nova da aplicação espera uma coluna que ainda não existe no banco. Ao subir, ela confere o esquema e se recusa a iniciar. O gerenciador de contêineres reinicia o processo, que falha de novo, e assim por diante. Do lado de fora, os alarmes mostram apenas <strong>CPU a 100%</strong>, e a primeira suspeita recai sobre excesso de usuários.</p>
+<p>A aplicação fez certo ao parar: seguir com o esquema errado produziria erros espalhados. O defeito está no processo, que publicou o código antes do banco.</p>
+<h3 class="ah-h3 mt-6">1.2 Expandir e contrair</h3>
+<p>Durante uma publicação, a versão antiga e a nova do código convivem por alguns minutos. O esquema precisa servir às duas. O padrão <em>Parallel Change</em>, descrito por Sato no site de Martin Fowler, divide a mudança em três etapas:</p>
+<div class="ah-diagram ah-card p-4 mt-4 overflow-x-auto"><div class="mermaid">
+flowchart LR
+    E["1. Expandir&lt;br/&gt;coluna nova, opcional"] --&gt; M["2. Migrar&lt;br/&gt;código grava nas duas&lt;br/&gt;e copia o passado"]
+    M --&gt; C["3. Contrair&lt;br/&gt;remove a antiga"]
+    M -.-&gt;|problema? volte o código| E
+</div></div>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/migracoes/01-expandir-contrair.py</p><pre class="ah-code"><code>&quot;&quot;&quot;Trocar &#x27;telefone&#x27; por &#x27;contato&#x27; sem parar o sistema: quem funciona em cada fase?&quot;&quot;&quot;
+import sqlite3
+
+VERSOES = {
+    &quot;código v1&quot;: &quot;INSERT INTO paciente (nome, telefone) VALUES (&#x27;x&#x27;, &#x27;11&#x27;)&quot;,
+    &quot;código v2&quot;: &quot;INSERT INTO paciente (nome, telefone, contato) VALUES (&#x27;x&#x27;, &#x27;11&#x27;, &#x27;11&#x27;)&quot;,
+    &quot;código v3&quot;: &quot;INSERT INTO paciente (nome, contato) VALUES (&#x27;x&#x27;, &#x27;11&#x27;)&quot;,
+}
+
+def funciona(db, sql):
+    db.execute(&quot;SAVEPOINT teste&quot;)
+    try:
+        db.execute(sql)
+        return &quot;ok  &quot;
+    except sqlite3.Error:
+        return &quot;ERRO&quot;
+    finally:
+        db.execute(&quot;ROLLBACK TO teste&quot;)
+
+def percorre(titulo, fases):
+    db = sqlite3.connect(&quot;:memory:&quot;, isolation_level=None)
+    db.execute(&quot;CREATE TABLE paciente (id INTEGER PRIMARY KEY, nome TEXT, telefone TEXT)&quot;)
+    db.execute(&quot;INSERT INTO paciente (nome, telefone) VALUES (&#x27;Ana&#x27;, &#x27;1199&#x27;)&quot;)
+    print(titulo)
+    for fase, comandos in fases:
+        for c in comandos:
+            db.execute(c)
+        print(f&quot;   {fase:&lt;26}&quot;, &quot;  &quot;.join(f&quot;{v}: {funciona(db, s)}&quot; for v, s in VERSOES.items()))
+
+percorre(&quot;Renomear de uma vez&quot;, [
+    (&quot;antes&quot;, []),
+    (&quot;RENAME COLUMN&quot;, [&quot;ALTER TABLE paciente RENAME COLUMN telefone TO contato&quot;]),
+])
+percorre(&quot;Expandir e contrair&quot;, [
+    (&quot;antes&quot;, []),
+    (&quot;1 expandir&quot;, [&quot;ALTER TABLE paciente ADD COLUMN contato TEXT&quot;]),
+    (&quot;2 copiar dados antigos&quot;, [&quot;UPDATE paciente SET contato = telefone WHERE contato IS NULL&quot;]),
+    (&quot;3 contrair (só com v3)&quot;, [&quot;ALTER TABLE paciente DROP COLUMN telefone&quot;]),
+])</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>Renomear de uma vez
+   antes                      código v1: ok    código v2: ERRO  código v3: ERRO
+   RENAME COLUMN              código v1: ERRO  código v2: ERRO  código v3: ok  
+Expandir e contrair
+   antes                      código v1: ok    código v2: ERRO  código v3: ERRO
+   1 expandir                 código v1: ok    código v2: ok    código v3: ok  
+   2 copiar dados antigos     código v1: ok    código v2: ok    código v3: ok  
+   3 contrair (só com v3)     código v1: ERRO  código v2: ERRO  código v3: ok  </code></pre></div>
+<p>Na renomeação direta, não existe momento em que as versões 1 e 3 funcionem juntas. No outro caminho, as três versões funcionam durante toda a transição, e voltar atrás é simples até a etapa 3.</p>
+<div class="ah-callout ah-callout-info mt-5"><i class="fa-solid fa-circle-info"></i><div><strong>Por que a versão 2 grava nas duas colunas</strong> Enquanto a versão 1 ainda roda, ela só enxerga a coluna antiga. Se a versão 2 gravasse apenas na nova, a versão 1 leria dados desatualizados. A cópia do passado roda <strong>depois</strong> que a versão 2 está em todos os servidores; senão, a versão 1 continua criando linhas sem a coluna nova.</div></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-18-01</span>Qual é a ordem segura para publicar uma coluna nova usada pela próxima versão do código?</p><button class="ah-quiz-opt">Publicar o código e depois criar a coluna.</button><button class="ah-quiz-opt">Criar a coluna de forma compatível com o código atual e só então publicar o código que a usa.</button><button class="ah-quiz-opt">Fazer as duas coisas no mesmo instante.</button><button class="ah-quiz-opt">Parar o sistema, porque não há ordem segura.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">A coluna opcional não incomoda o código antigo. O inverso falha: o código novo procura algo que ainda não existe.</p></div>
+<h3 class="ah-h3 mt-6">1.3 Operações que travam a tabela</h3>
+<p>Algumas mudanças são instantâneas e outras seguram uma trava enquanto percorrem a tabela inteira. No PostgreSQL:</p>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>Mudança</th><th>Risco</th><th>Alternativa</th></tr></thead><tbody><tr><td>Criar índice comum</td><td>Bloqueia gravações até terminar</td><td><code>CREATE INDEX CONCURRENTLY</code></td></tr><tr><td>Tornar coluna obrigatória</td><td>Percorre a tabela sob trava forte</td><td><code>CHECK ... NOT VALID</code>, validar e depois <code>SET NOT NULL</code></td></tr><tr><td>Atualizar milhões de linhas</td><td>Transação longa e muito espaço temporário</td><td>Lotes pequenos, com pausa</td></tr><tr><td>Trocar o tipo da coluna</td><td>Pode reescrever a tabela</td><td>Expandir e contrair</td></tr></tbody></table></div>
+<p>Defina <code>lock_timeout</code> na sessão da migração. É melhor a migração desistir em cinco segundos do que formar uma fila de requisições atrás dela.</p>
+<div class="ah-callout ah-callout-warn mt-5"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>Migração manual também precisa de registro</strong> Scripts executados à mão devem ser repetíveis sem dano (<code>IF NOT EXISTS</code>), ter autor e data registrados e nunca engolir erros. Um <code>try/except</code> que só escreve um aviso faz a tabela não existir e o sistema subir assim mesmo. A aula 14 de Engenharia de Software reproduz esse caso.</div></div></div></section>
+<section id="2-varios-clientes-no-mesmo-banco" data-toc="2. Vários clientes no mesmo banco" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-building-user text-emerald-400 mr-2"></i>2. Vários clientes no mesmo banco</h2><div class="ah-prose"><h3 class="ah-h3 mt-6">2.1 Três modelos de separação</h3>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>Modelo</th><th>Isolamento</th><th>Custo por cliente</th><th>Mudança de esquema</th></tr></thead><tbody><tr><td>Um banco por cliente</td><td>Forte</td><td>Alto</td><td>Repetida em cada banco</td></tr><tr><td>Um esquema por cliente</td><td>Médio</td><td>Médio</td><td>Repetida em cada esquema</td></tr><tr><td>Tabelas compartilhadas com coluna do cliente</td><td>Depende do código e das restrições</td><td>Baixo</td><td>Uma vez</td></tr></tbody></table></div>
+<p>Chong, Carraro e Wolter (2006) sistematizaram essas opções. Muitos produtos começam no terceiro modelo pelo custo. A partir daí, <strong>um filtro esquecido vira vazamento de dados</strong>.</p>
+<h3 class="ah-h3 mt-6">2.2 O filtro esquecido</h3>
+<p>A rota <code>/pacientes/2</code> busca pelo id e devolve o registro. O teste passa, porque o teste só tem uma clínica. Com duas, qualquer usuário autenticado lê pacientes alheios trocando o número na URL. A OWASP lista essa falha em primeiro lugar entre os riscos de APIs, com o nome <em>Broken Object Level Authorization</em>.</p>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/migracoes/02-isolamento-cliente.py</p><pre class="ah-code"><code>&quot;&quot;&quot;Um banco, várias clínicas. A chave estrangeira simples deixa cruzar os dados.&quot;&quot;&quot;
+import sqlite3
+
+def tenta(db, rotulo, sql, args=()):
+    try:
+        cur = db.execute(sql, args)
+        if sql.startswith(&quot;SELECT&quot;):
+            print(f&quot;   {rotulo}: {cur.fetchall() or &#x27;nada encontrado -&gt; HTTP 404&#x27;}&quot;)
+        else:
+            print(f&quot;   {rotulo}: aceito&quot;)
+    except sqlite3.IntegrityError as e:
+        print(f&quot;   {rotulo}: recusado pelo banco ({e})&quot;)
+
+def cenario(titulo, ddl):
+    db = sqlite3.connect(&quot;:memory:&quot;)
+    db.execute(&quot;PRAGMA foreign_keys = ON&quot;)
+    db.executescript(ddl)
+    db.execute(&quot;INSERT INTO paciente (id, clinica_id, nome) VALUES (1, 100, &#x27;Ana&#x27;), (2, 200, &#x27;Beto&#x27;)&quot;)
+    print(titulo)
+    # A clínica 100 tenta marcar consulta para um paciente da clínica 200
+    tenta(db, &quot;consulta cruzada&quot;, &quot;INSERT INTO consulta (clinica_id, paciente_id) VALUES (100, 2)&quot;)
+    tenta(db, &quot;consulta correta&quot;, &quot;INSERT INTO consulta (clinica_id, paciente_id) VALUES (100, 1)&quot;)
+    return db
+
+cenario(&quot;FK simples&quot;, &quot;&quot;&quot;
+CREATE TABLE paciente (id INTEGER PRIMARY KEY, clinica_id INT NOT NULL, nome TEXT);
+CREATE TABLE consulta (id INTEGER PRIMARY KEY, clinica_id INT NOT NULL, paciente_id INT REFERENCES paciente (id));
+&quot;&quot;&quot;)
+db = cenario(&quot;FK composta com a clínica&quot;, &quot;&quot;&quot;
+CREATE TABLE paciente (id INTEGER PRIMARY KEY, clinica_id INT NOT NULL, nome TEXT, UNIQUE (clinica_id, id));
+CREATE TABLE consulta (id INTEGER PRIMARY KEY, clinica_id INT NOT NULL, paciente_id INT,
+                       FOREIGN KEY (clinica_id, paciente_id) REFERENCES paciente (clinica_id, id));
+&quot;&quot;&quot;)
+
+print(&quot;Leitura pela URL /pacientes/2, usuário da clínica 100&quot;)
+tenta(db, &quot;só pelo id&quot;, &quot;SELECT nome FROM paciente WHERE id = 2&quot;)
+tenta(db, &quot;id + clínica do token&quot;, &quot;SELECT nome FROM paciente WHERE id = 2 AND clinica_id = 100&quot;)</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>FK simples
+   consulta cruzada: aceito
+   consulta correta: aceito
+FK composta com a clínica
+   consulta cruzada: recusado pelo banco (FOREIGN KEY constraint failed)
+   consulta correta: aceito
+Leitura pela URL /pacientes/2, usuário da clínica 100
+   só pelo id: [(&#x27;Beto&#x27;,)]
+   id + clínica do token: nada encontrado -&gt; HTTP 404</code></pre></div>
+<p>A chave estrangeira simples aceita uma consulta da clínica 100 apontando para um paciente da clínica 200: os dois existem, e o banco não sabe que não deveriam se encontrar. A chave <strong>composta</strong> ensina essa regra ao banco.</p>
+<p>Na leitura, a resposta para um registro de outro cliente deve ser <code>404</code>, e não <code>403</code>. O <code>403</code> confirma que aquele número existe.</p>
+<div class="ah-callout ah-callout-warn mt-5"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>O cliente vem do token, nunca do corpo da requisição</strong> Se a API aceitar <code>clinica_id</code> enviado pela tela, basta alterá-lo. O valor confiável é o que o servidor colocou no token ao autenticar.</div></div>
+<h3 class="ah-h3 mt-6">2.3 Camadas de defesa</h3>
+<div class="ah-diagram ah-card p-4 mt-4 overflow-x-auto"><div class="mermaid">
+flowchart TB
+    R["Requisição"] --&gt; T["Token define a clínica"]
+    T --&gt; F["Filtro automático no ORM"]
+    F --&gt; Q["WHERE explícito nas consultas sensíveis"]
+    Q --&gt; B["Banco: FK composta ou Row Level Security"]
+    B --&gt; D["Dados da clínica"]
+</div></div>
+<p>Nenhuma camada basta sozinha. O filtro automático não vale para SQL escrito à mão, tarefas noturnas costumam rodar sem usuário, e o <em>Row Level Security</em> precisa que a aplicação não se conecte como dona das tabelas. Três cuidados completam o desenho:</p>
+<ul><li><strong>Exceções declaradas.</strong> Consultas que cruzam clientes, como um comparativo anônimo, devem desligar o filtro de forma explícita e registrar o motivo.</li><li><strong>Chaves de cache com o cliente.</strong> <code>config:100</code> e <code>config:200</code>. Uma chave sem o cliente entrega a configuração de um ao outro.</li><li><strong>Links públicos.</strong> Um link com token enviado por e-mail deve usar o cliente do próprio token do link, e não o da sessão aberta no navegador. Quem está logado em outra clínica receberia "não encontrado".</li></ul>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-18-02</span>Um teste automatizado de isolamento entre clientes precisa, no mínimo, de quê?</p><button class="ah-quiz-opt">Um cliente com muitos registros.</button><button class="ah-quiz-opt">Dois clientes com dados, e uma tentativa de ler, alterar e excluir com o usuário de um os registros do outro.</button><button class="ah-quiz-opt">Um banco em memória sem restrições.</button><button class="ah-quiz-opt">Um usuário administrador.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Com um cliente só, um filtro ausente não muda o resultado. O defeito só aparece quando existe algo alheio para vazar.</p></div>
+<h3 class="ah-h3 mt-6">2.4 O filtro automático e o desempenho</h3>
+<p>Um filtro genérico costuma gerar uma condição como <code>(:cliente IS NULL OR clinica_id = :cliente)</code>. Quando o banco reaproveita um plano genérico, ele pode não usar o índice, porque a condição também precisa servir ao caso nulo. Mantenha o <code>WHERE clinica_id = ?</code> explícito nas consultas quentes e confira o plano com volume realista.</p>
+<p>Pelo mesmo motivo, os índices de tabelas compartilhadas costumam começar pela coluna do cliente: <code>(clinica_id, inicio)</code>.</p></div></section>
+<section id="3-importar-dados-de-um-cliente-novo" data-toc="3. Importar dados de um cliente novo" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-file-import text-emerald-400 mr-2"></i>3. Importar dados de um cliente novo</h2><div class="ah-prose"><p>A implantação costuma começar com planilhas. Problemas frequentes e a defesa de cada um:</p>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>Problema na planilha</th><th>Defesa</th></tr></thead><tbody><tr><td>Código com zeros à esquerda que o editor removeu</td><td>Ler como texto e normalizar em um só lugar</td></tr><tr><td>Mesmo número em prédios ou alas diferentes</td><td>Identificar pelo par (ala, número), nunca só pelo número</td></tr><tr><td>Mesma pessoa com nomes grafados de dois jeitos</td><td>Relatório de prováveis repetições para decisão humana</td></tr><tr><td>Falha na linha 812 de 900</td><td>Transação única ou importação que pode ser repetida</td></tr><tr><td>E-mails de teste misturados aos reais</td><td>Bloquear domínios reservados, como <code>example.com</code></td></tr></tbody></table></div>
+<div class="ah-callout ah-callout-tip mt-5"><i class="fa-solid fa-lightbulb"></i><div><strong>Ensaio geral</strong> Carregue primeiro em uma base descartável e gere um relatório: linhas lidas, aceitas, recusadas e o motivo. O cliente aprova o relatório, e a mesma carga roda em produção.</div></div></div></section>
+<section id="4-checklist-de-publicacao" data-toc="4. Checklist de publicação" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-list-check text-emerald-400 mr-2"></i>4. Checklist de publicação</h2><div class="ah-prose"><ol><li>A migração é compatível com o código que está no ar agora?</li><li>Há cópia de segurança recente, e alguém já testou a restauração?</li><li>Quanto tempo ela leva em uma cópia com volume parecido?</li><li>Existe <code>lock_timeout</code>?</li><li>A ordem está escrita: banco, back-end e front-end?</li><li>Qual é o plano de volta, e até qual etapa ele funciona?</li><li>Que consulta prova que deu certo?</li></ol></div></section>
+<section id="5-exercicios" data-toc="5. Exercícios" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>5. Exercícios</h2><div class="ah-prose"><div class="ah-card p-5 mt-4"><p class="text-sm text-white font-semibold mb-2"><span class="ah-badge ah-badge-slate mr-2">CP-18-E1</span>Exercício · dificuldade 2/3</p><div class="ah-prose"><p>A coluna <code>nome_completo</code> deve virar <code>nome</code> e <code>sobrenome</code>. Descreva as etapas e diga o que pode dar errado na cópia dos dados antigos.</p></div><details class="mt-3"><summary class="cursor-pointer text-sm text-emerald-300 font-semibold">Ver gabarito</summary><div class="ah-prose mt-3"><p>Expandir: criar <code>nome</code> e <code>sobrenome</code> opcionais. Publicar o código que grava nas três colunas. Copiar o passado em lotes. Publicar o código que lê só das novas. Contrair: remover <code>nome_completo</code>. Na cópia, separar no primeiro espaço erra nomes compostos ("Ana Clara Souza"), e há pessoas com um nome só. Guarde a coluna antiga até a conferência terminar e gere uma lista de casos duvidosos.</p></div></details></div>
+<div class="ah-card p-5 mt-4"><p class="text-sm text-white font-semibold mb-2"><span class="ah-badge ah-badge-slate mr-2">CP-18-E2</span>Exercício · dificuldade 3/3</p><div class="ah-prose"><p>Um relatório noturno roda sem usuário autenticado e envia um resumo por e-mail a cada clínica. Que risco existe se o filtro automático considerar "sem cliente" como "sem restrição"? Proponha um desenho.</p></div><details class="mt-3"><summary class="cursor-pointer text-sm text-emerald-300 font-semibold">Ver gabarito</summary><div class="ah-prose mt-3"><p>Sem cliente definido, uma consulta esquecida lê todas as clínicas, e o resumo de uma pode conter dados das outras. O desenho seguro percorre a lista de clínicas e, para cada uma, abre um escopo com o cliente definido, de modo que o mesmo filtro da web se aplique. Falha em uma clínica não deve impedir as demais. O teste cria duas clínicas e confere que nenhum e-mail cita dados da outra. Uma alternativa mais rígida é tratar "sem cliente" como erro e exigir declaração explícita para acesso global.</p></div></details></div></div></section>
+<section id="6-no-mercado-de-trabalho" data-toc="6. No mercado de trabalho" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-briefcase text-emerald-400 mr-2"></i>6. No mercado de trabalho</h2><div class="ah-prose"><p>Produtos vendidos por assinatura (SaaS) usam alguma forma de banco compartilhado, e a pergunta "como vocês isolam os clientes?" aparece em auditorias e contratos. O <em>SaaS Lens</em> do AWS Well-Architected dedica seções ao isolamento. Ferramentas como Flyway, Liquibase, Alembic e EF Core Migrations versionam o esquema, mas nenhuma decide a ordem segura por você.</p>
+<p><strong>Para pesquisar:</strong> <em>expand and contract</em>, <em>zero-downtime migration</em>, <em>noisy neighbor</em>, <em>Row Level Security</em>, BOLA/IDOR, <code>lock_timeout</code>.</p></div></section>
+<section id="resumo-da-aula" data-toc="Resumo da aula" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-square-check text-emerald-400 mr-2"></i>Resumo da aula</h2><div class="ah-prose"><ul><li>Durante a publicação, duas versões do código convivem; o esquema precisa servir a ambas.</li><li>Expandir, migrar e contrair troca uma mudança arriscada por três reversíveis.</li><li>Em banco compartilhado, a regra de isolamento deve existir no código <strong>e</strong> no banco.</li><li>Testes de isolamento exigem pelo menos dois clientes.</li><li>Importação boa produz um relatório antes de produzir dados.</li></ul></div></section>
+<section id="referencias" data-toc="Referências" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-emerald-400 mr-2"></i>Referências</h2><div class="ah-prose"><p><strong>Livros e artigos</strong></p>
+<ul><li>AMBLER, S. W.; SADALAGE, P. J. <em>Refactoring Databases: Evolutionary Database Design</em>. Boston: Addison-Wesley, 2006.</li><li>CHONG, F.; CARRARO, G.; WOLTER, R. <em>Multi-tenant data architecture</em>. Microsoft MSDN, 2006.</li><li>KLEPPMANN, M. <em>Designing Data-Intensive Applications</em>. Sebastopol: O'Reilly, 2017. (Capítulo 4, evolução de esquemas.)</li></ul>
+<p><strong>Prática e mercado</strong></p>
+<ul><li>AWS. <em>SaaS Lens, Well-Architected Framework</em>. <a href="https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/saas-lens.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">docs.aws.amazon.com</a></li><li>OWASP. <em>API1:2023 Broken Object Level Authorization</em>. <a href="https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/" target="_blank" rel="noopener" class="text-sky-400 hover:underline">owasp.org</a></li><li>POSTGRESQL. <em>Row security policies</em>. <a href="https://www.postgresql.org/docs/current/ddl-rowsecurity.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">postgresql.org/docs/current/ddl-rowsecurity.html</a></li><li>SATO, D. <em>Parallel Change</em>. <a href="https://martinfowler.com/bliki/ParallelChange.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">martinfowler.com/bliki/ParallelChange.html</a></li></ul></div></section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+</body>
+</html>

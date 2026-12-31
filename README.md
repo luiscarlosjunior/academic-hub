@@ -118,7 +118,7 @@ Não é necessário nenhum passo de build.
 
 ---
 
-### 🗄️ Modelagem de Dados e SQL — 15 tópicos em três trilhas
+### 🗄️ Modelagem de Dados e SQL — 18 tópicos em quatro trilhas
 
 Do modelo entidade-relacionamento às consultas avançadas. Todos os exemplos de SQL rodam **de verdade no navegador** (SQLite compilado para WebAssembly via sql.js), sobre o mesmo banco de uma loja virtual (clientes, produtos, pedidos, itens e funcionários). Cada tópico tem um editor “Experimente” e problemas com solução executável.
 
@@ -152,8 +152,16 @@ Do modelo entidade-relacionamento às consultas avançadas. Todos os exemplos de
 | 14 | Índices, planos de execução e otimização | Busca numa B-tree e leitura de EXPLAIN QUERY PLAN |
 | 15 | Transações, isolamento e concorrência | Atualização perdida animada; níveis de isolamento |
 
+**Trilha 4 — Banco de dados em produção (3 tópicos)**
 
-### 🏭 Engenharia de Software, Arquitetura e Programação para a Indústria — 13 tópicos em três trilhas
+| # | Tópico | O que se pratica |
+|---|--------|------------------|
+| 16 | SQL em produção: paginação, busca, contagem, fuso e plano de execução | Programas que reproduzem a linha que some e o relatório com o dia errado |
+| 17 | Concorrência na prática: reservas, travas, versões e idempotência | Reserva dupla, versão otimista e reenvio sem duplicar |
+| 18 | Banco em evolução: migrações sem parada e dados de vários clientes | Expandir e contrair, e isolamento entre clientes |
+
+
+### 🏭 Engenharia de Software, Arquitetura e Programação para a Indústria — 14 tópicos em três trilhas
 
 Da engenharia de software à prática de um time profissional: processos, requisitos, testes e qualidade; atributos, estilos e evolução de arquiteturas; e as práticas de programação que separam o projeto acadêmico do código de equipe. Cada tópico traz teoria em níveis crescentes, exemplos, boas práticas, problemas comuns e uma animação controlável.
 
@@ -175,7 +183,7 @@ Da engenharia de software à prática de um time profissional: processos, requis
 | 07 | Integração: APIs, filas, eventos e mensagens mortas | Evento, falha, retentativa e DLQ |
 | 08 | Evolução: documentação C4 e Strangler Fig | Migração gradual do monólito para novos serviços |
 
-**Trilha 3 — Programação: da academia à indústria (5 tópicos)**
+**Trilha 3 — Programação: da academia à indústria (6 tópicos)**
 
 | # | Tópico | Animação |
 |---|--------|----------|
@@ -184,6 +192,37 @@ Da engenharia de software à prática de um time profissional: processos, requis
 | 11 | Testes automatizados e TDD: vermelho, verde, refatorar | Ciclo do TDD com a regra da situação do aluno |
 | 12 | Entrega contínua: CI/CD, containers e “pronto para produção” | Pipeline com portões, aprovação manual e falha |
 | 13 | Erros frequentes e conceitos do dia a dia | Coletânea com causa e correção, e método para investigar um erro novo (sem animação) |
+| 14 | Investigação de bugs: do sintoma à causa raiz, com dez casos | Dez defeitos comentados, com programas que os reproduzem |
+
+### ☁️ AWS na Prática — 20 tópicos em três trilhas
+
+Antes chamada “Design System em AWS” (a pasta continua `design-system-aws`). As trilhas são **Design System** (7 tópicos), **Fundamentos e arquitetura AWS** (11) e **Casos práticos** (2):
+
+| # | Tópico | O que se pratica |
+|---|--------|------------------|
+| 19 | Incidentes na AWS: investigar, corrigir e escrever o post-mortem | Seis incidentes com triagem, simulações e modelo de post-mortem |
+| 20 | Custos na AWS: estudo de caso da ação pequena que ficou cara | Custo por ação, custos fixos e gatilhos para crescer |
+
+### 🏗️ Arquitetura de Sistemas e System Design — 10 tópicos
+
+Os tópicos 01 a 08 apresentam os conceitos (mensageria, streaming, NoSQL, CAP, CQRS). Os dois últimos aplicam tudo a um caso:
+
+| # | Tópico | O que se pratica |
+|---|--------|------------------|
+| 09 | Estudo de caso de System Design: agenda para muitas clínicas | Do requisito aos diagramas (contexto, contêineres, sequência, estados, dados e implantação) |
+| 10 | Resiliência na prática: quedas, filas, limites, cache e modo offline | Simulações de falha e de recuperação |
+
+### 🛠️ Aulas de casos: como são geradas
+
+As aulas 16 a 18 (dados), 19 e 20 (AWS), 09 e 10 (arquitetura) e 14 (engenharia) são escritas em Markdown em `disciplinas/engenharia-software-arquitetura/fonte/casos/` e geradas por `build_aulas.py`, que executa os exemplos Python e grava a saída real. O campo `disciplina` do cabeçalho define a pasta de destino. Além dos blocos já existentes, há `:::mermaid` (diagramas) e `:::passos` (código passo a passo).
+
+```bash
+python3 disciplinas/engenharia-software-arquitetura/fonte/build_aulas.py 16-sql-em-producao.md
+```
+
+Passe sempre o nome do arquivo: sem argumento, todas as aulas são refeitas, e as que medem tempo mudam a cada execução.
+
+Os casos usam uma plataforma **fictícia** de agenda para clínicas. Nenhum dado real de empresa ou de cliente deve entrar neste repositório.
 
 ### 📊 Análise de Dados — 14 tópicos em quatro trilhas
 

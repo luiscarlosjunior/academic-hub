@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concorrência na prática: reservas, travas, versões e idempotência · Modelagem de Dados e SQL · AcademicHub</title>
+<meta name="description" content="Como impedir que duas pessoas reservem o mesmo horário, que uma aprovação apague um cancelamento e que um reenvio cobre duas vezes, com programas que reproduzem cada defeito e cada correção.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔐</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="bd/17-concorrencia-na-pratica">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao-geral" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-eye text-emerald-400 mr-2"></i>Visão geral</h2><div class="ah-prose"><p>A aula 15 apresentou as anomalias e os níveis de isolamento. Aqui eles viram decisões de projeto. O cenário é a <strong>agenda de uma clínica fictícia</strong> na manhã em que as vagas do mês são abertas: dezenas de pessoas tentam reservar ao mesmo tempo.</p>
+<p>Três defeitos diferentes aparecem, e cada um pede uma ferramenta diferente:</p>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>Defeito</th><th>O que acontece</th><th>Ferramenta</th></tr></thead><tbody><tr><td>Reserva dupla</td><td>Dois pacientes confirmados na mesma sala e horário</td><td>Restrição única ou trava</td></tr><tr><td>Decisão atropelada</td><td>A aprovação apaga um cancelamento feito segundos antes</td><td>Número de versão</td></tr><tr><td>Efeito repetido</td><td>O celular reenvia o pedido e a cobrança sai duas vezes</td><td>Chave de idempotência</td></tr></tbody></table></div>
+<div class="ah-callout ah-callout-info mt-5"><i class="fa-solid fa-circle-info"></i><div><strong>Sobre o cenário</strong> A clínica e os números são fictícios. Os programas usam SQLite e <code>threading</code> e foram executados para gerar as saídas. Os trechos em PostgreSQL aparecem como referência e não foram executados nesta página.</div></div>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>ID</th><th>Tipo</th><th>Tema</th><th>Dificuldade</th><th>Seção</th></tr></thead><tbody><tr><td>CP-17-01</td><td>Teste de múltipla escolha</td><td>reserva dupla</td><td>2/3</td><td>1. Reserva dupla: olhar não é reservar</td></tr><tr><td>CP-17-02</td><td>Teste de múltipla escolha</td><td>tradução de erros</td><td>3/3</td><td>2. Por que &quot;SERIALIZABLE e tentar de novo&quot; pode frustrar</td></tr><tr><td>CP-17-03</td><td>Teste de múltipla escolha</td><td>versão otimista</td><td>2/3</td><td>3. A última gravação não pode vencer em silêncio</td></tr><tr><td>CP-17-04</td><td>Teste de múltipla escolha</td><td>idempotência</td><td>2/3</td><td>4. O reenvio que cobra duas vezes</td></tr><tr><td>CP-17-E1</td><td>Exercício discursivo</td><td>escolha da ferramenta</td><td>2/3</td><td>6. Exercícios</td></tr><tr><td>CP-17-E2</td><td>Exercício discursivo</td><td>projeto</td><td>3/3</td><td>6. Exercícios</td></tr></tbody></table></div><p class="text-sm text-slate-400 mt-3">Total: 6 testes (4 de múltipla escolha, 2 discursivos).</p></div></section>
+<section id="1-reserva-dupla-olhar-nao-e-reservar" data-toc="1. Reserva dupla: olhar não é reservar" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-calendar-xmark text-emerald-400 mr-2"></i>1. Reserva dupla: olhar não é reservar</h2><div class="ah-prose"><p>O código ingênuo segue o raciocínio de uma pessoa: verifica se o horário está livre e, se estiver, grava. Entre o olhar e o gravar existe um intervalo, e outra pessoa cabe nele.</p>
+<div class="ah-diagram ah-card p-4 mt-4 overflow-x-auto"><div class="mermaid">
+sequenceDiagram
+    participant A as Ana
+    participant B as Beto
+    participant BD as Banco
+    A-&gt;&gt;BD: o horário das 10h está livre?
+    B-&gt;&gt;BD: o horário das 10h está livre?
+    BD--&gt;&gt;A: sim
+    BD--&gt;&gt;B: sim
+    A-&gt;&gt;BD: grava a reserva
+    B-&gt;&gt;BD: grava a reserva
+    Note over BD: duas reservas para as 10h
+</div></div>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/concorrencia/01-reserva-dupla.py</p><pre class="ah-code"><code>&quot;&quot;&quot;Dois pacientes pedem o mesmo horário no mesmo instante. Três implementações.&quot;&quot;&quot;
+import os
+import sqlite3
+import tempfile
+import threading
+
+def roda(rotulo, reservar, indice_unico=False):
+    with tempfile.TemporaryDirectory() as pasta:
+        arq = os.path.join(pasta, &quot;agenda.db&quot;)
+        db = sqlite3.connect(arq)
+        db.execute(&quot;CREATE TABLE reserva (id INTEGER PRIMARY KEY, sala INT, horario TEXT, paciente TEXT)&quot;)
+        if indice_unico:
+            db.execute(&quot;CREATE UNIQUE INDEX ux_sala_horario ON reserva (sala, horario)&quot;)
+        db.commit()
+        barreira, respostas = threading.Barrier(2), {}
+
+        def cliente(nome):
+            con = sqlite3.connect(arq, isolation_level=None, timeout=5)
+            respostas[nome] = reservar(con, nome, barreira)
+            con.close()
+
+        linhas = [threading.Thread(target=cliente, args=(n,)) for n in (&quot;Ana&quot;, &quot;Beto&quot;)]
+        [t.start() for t in linhas]
+        [t.join() for t in linhas]
+        total = db.execute(&quot;SELECT count(*) FROM reserva&quot;).fetchone()[0]
+        db.close()
+    print(f&quot;{rotulo:&lt;28} respostas={sorted(respostas.values())} reservas no banco={total}&quot;)
+
+OCUPADA = &quot;SELECT 1 FROM reserva WHERE sala = 1 AND horario = &#x27;10:00&#x27;&quot;
+GRAVA = &quot;INSERT INTO reserva (sala, horario, paciente) VALUES (1, &#x27;10:00&#x27;, ?)&quot;
+
+def ingenua(con, nome, barreira):
+    ocupada = con.execute(OCUPADA).fetchone()
+    barreira.wait()                      # os dois já olharam, ninguém gravou ainda
+    if ocupada:
+        return &quot;ocupado&quot;
+    con.execute(GRAVA, (nome,))
+    return &quot;confirmado&quot;
+
+def com_trava(con, nome, barreira):
+    barreira.wait()
+    con.execute(&quot;BEGIN IMMEDIATE&quot;)       # quem chega depois espera aqui
+    if con.execute(OCUPADA).fetchone():
+        con.execute(&quot;ROLLBACK&quot;)
+        return &quot;ocupado&quot;
+    con.execute(GRAVA, (nome,))
+    con.execute(&quot;COMMIT&quot;)
+    return &quot;confirmado&quot;
+
+def com_indice(con, nome, barreira):
+    barreira.wait()
+    try:
+        con.execute(GRAVA, (nome,))
+        return &quot;confirmado&quot;
+    except sqlite3.IntegrityError:       # o banco recusou: a regra mora nele
+        return &quot;ocupado&quot;
+
+roda(&quot;olhar e depois gravar&quot;, ingenua)
+roda(&quot;trava antes de olhar&quot;, com_trava)
+roda(&quot;índice único&quot;, com_indice, indice_unico=True)</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>olhar e depois gravar        respostas=[&#x27;confirmado&#x27;, &#x27;confirmado&#x27;] reservas no banco=2
+trava antes de olhar         respostas=[&#x27;confirmado&#x27;, &#x27;ocupado&#x27;] reservas no banco=1
+índice único                 respostas=[&#x27;confirmado&#x27;, &#x27;ocupado&#x27;] reservas no banco=1</code></pre></div>
+<p>As três versões recebem os mesmos dois pedidos. A primeira confirma os dois. As outras confirmam um e recusam o outro, por caminhos distintos:</p>
+<ul><li><strong>Trava antes de olhar</strong>: quem chega depois espera o primeiro terminar e só então verifica. No SQLite, <code>BEGIN IMMEDIATE</code> trava o banco inteiro para escrita. No PostgreSQL, a trava pode valer só para a sala.</li><li><strong>Índice único</strong>: ninguém espera nem verifica. O banco recusa a segunda gravação, e a aplicação traduz a recusa em "horário ocupado".</li></ul>
+<div class="ah-callout ah-callout-tip mt-5"><i class="fa-solid fa-lightbulb"></i><div><strong>Comece pela restrição</strong> Se a regra cabe em <code>UNIQUE</code>, use <code>UNIQUE</code>. Ela vale para todos os caminhos de escrita, inclusive o script que alguém rodará à mão daqui a um ano.</div></div>
+<h3 class="ah-h3 mt-6">1.1 Quando o UNIQUE não basta</h3>
+<p>Horários com início e fim livres podem se <strong>sobrepor</strong> sem serem iguais: 10h às 11h e 10h30 às 11h30. O PostgreSQL resolve isso com uma restrição de exclusão sobre intervalos:</p>
+<pre class="ah-code"><code>CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+ALTER TABLE reserva ADD CONSTRAINT sem_sobreposicao
+  EXCLUDE USING gist (sala_id WITH =, periodo WITH &amp;&amp;)
+  WHERE (situacao IN (&#x27;PENDENTE&#x27;, &#x27;APROVADA&#x27;));</code></pre>
+<p>Regras que dependem de <strong>contagem</strong>, como "no máximo três reservas por mês", não cabem em nenhuma das duas. Para elas, use uma trava que cubra a verificação e a gravação:</p>
+<pre class="ah-code"><code>BEGIN;
+SELECT pg_advisory_xact_lock(:sala_id);   -- um por vez, só nesta sala
+-- verifica conflito, cota e rodízio
+-- grava
+COMMIT;                                   -- a trava é liberada aqui</code></pre>
+<div class="ah-callout ah-callout-warn mt-5"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>A verificação precisa estar dentro da trava</strong> Um erro frequente é proteger a gravação e deixar a cota do lado de fora. Oito pedidos simultâneos passam pela verificação antes de qualquer um gravar, e a cota de três vira oito.</div></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-17-01</span>A equipe acrescentou uma transação comum (READ COMMITTED) em volta de "verifica e depois grava". A reserva dupla está resolvida?</p><button class="ah-quiz-opt">Sim, porque transações são executadas uma de cada vez.</button><button class="ah-quiz-opt">Não. Nesse nível as duas transações podem ler "livre" antes de qualquer confirmação; falta uma restrição ou uma trava.</button><button class="ah-quiz-opt">Sim, desde que o banco use índices.</button><button class="ah-quiz-opt">Não, porque o SQLite não tem transações.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">A transação garante que o conjunto é gravado inteiro ou não é gravado. Ela não impede, por si só, que duas transações leiam o mesmo estado e decidam com base nele.</p></div></div></section>
+<section id="2-por-que-serializable-e-tentar-de-novo-pode-frustrar" data-toc="2. Por que &quot;SERIALIZABLE e tentar de novo&quot; pode frustrar" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-repeat text-emerald-400 mr-2"></i>2. Por que "SERIALIZABLE e tentar de novo" pode frustrar</h2><div class="ah-prose"><p>O nível <code>SERIALIZABLE</code> evita a reserva dupla: o banco detecta o risco e aborta uma das transações com o erro <code>40001</code>. A aplicação deve tentar de novo. Berenson et al. (1995) descrevem as anomalias, e Ports e Grittner (2012) explicam como o PostgreSQL implementa essa detecção.</p>
+<p>O problema aparece em rajadas. Se quarenta pessoas reservam <strong>horários diferentes</strong> da mesma sala, o banco pode enxergar conflito entre elas e abortar várias, mesmo sem disputa real. Com um limite de três tentativas, algumas esgotam a cota. Se a aplicação ainda traduz qualquer <code>40001</code> como "horário já reservado", pessoas são recusadas em <strong>horários livres</strong>.</p>
+<p>Duas lições saem daí:</p>
+<ol><li><strong>Conflito técnico não é conflito de negócio.</strong> Só a violação da restrição de sala e horário significa "ocupado". O <code>40001</code> significa "tente de novo".</li><li><strong>Sob disputa alta, uma fila curta vence a repetição.</strong> A trava por sala faz cada pedido esperar milissegundos e ser atendido uma vez.</li></ol>
+<p>Kung e Robinson (1981) já apontavam essa fronteira: métodos otimistas valem quando o conflito é raro.</p>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="2"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-17-02</span>O banco devolveu o erro 40001 (falha de serialização). O que a aplicação deve fazer?</p><button class="ah-quiz-opt">Responder "horário ocupado".</button><button class="ah-quiz-opt">Ignorar o erro, porque os dados foram gravados.</button><button class="ah-quiz-opt">Repetir a transação inteira, um número limitado de vezes, e responder "tente novamente" se não conseguir.</button><button class="ah-quiz-opt">Repetir só o último comando.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">A transação foi desfeita, então precisa ser refeita desde a leitura. Nada indica que o horário esteja ocupado.</p></div></div></section>
+<section id="3-a-ultima-gravacao-nao-pode-vencer-em-silencio" data-toc="3. A última gravação não pode vencer em silêncio" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-code-compare text-emerald-400 mr-2"></i>3. A última gravação não pode vencer em silêncio</h2><div class="ah-prose"><p>O paciente cancela pelo celular enquanto o gestor aprova pelo computador. As duas telas leram "pendente". Sem proteção, vale quem gravar por último, e o outro nunca fica sabendo.</p>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/concorrencia/02-versao-otimista.py</p><pre class="ah-code"><code>&quot;&quot;&quot;Aprovar e cancelar ao mesmo tempo: a última gravação não pode vencer em silêncio.&quot;&quot;&quot;
+import sqlite3
+
+def cenario(rotulo, sql):
+    db = sqlite3.connect(&quot;:memory:&quot;)
+    db.execute(&quot;CREATE TABLE reserva (id INTEGER PRIMARY KEY, situacao TEXT, versao INT)&quot;)
+    db.execute(&quot;INSERT INTO reserva VALUES (1, &#x27;PENDENTE&#x27;, 1)&quot;)
+    # As duas telas leram a mesma versão antes de qualquer gravação
+    versao_lida = db.execute(&quot;SELECT versao FROM reserva WHERE id = 1&quot;).fetchone()[0]
+    print(rotulo)
+    for quem, nova in ((&quot;paciente cancela&quot;, &quot;CANCELADA&quot;), (&quot;gestor aprova&quot;, &quot;APROVADA&quot;)):
+        n = db.execute(sql, {&quot;nova&quot;: nova, &quot;v&quot;: versao_lida}).rowcount
+        print(f&quot;   {quem:&lt;17} linhas alteradas={n} -&gt; {&#x27;ok&#x27; if n else &#x27;HTTP 409: recarregue a tela&#x27;}&quot;)
+    print(&quot;   situação final:&quot;, db.execute(&quot;SELECT situacao FROM reserva&quot;).fetchone()[0])
+
+cenario(&quot;sem versão&quot;, &quot;UPDATE reserva SET situacao = :nova WHERE id = 1&quot;)
+cenario(&quot;com versão&quot;, &quot;UPDATE reserva SET situacao = :nova, versao = versao + 1 WHERE id = 1 AND versao = :v&quot;)</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>sem versão
+   paciente cancela  linhas alteradas=1 -&gt; ok
+   gestor aprova     linhas alteradas=1 -&gt; ok
+   situação final: APROVADA
+com versão
+   paciente cancela  linhas alteradas=1 -&gt; ok
+   gestor aprova     linhas alteradas=0 -&gt; HTTP 409: recarregue a tela
+   situação final: CANCELADA</code></pre></div>
+<p>O número de versão transforma o conflito em algo visível: zero linhas alteradas. A resposta HTTP adequada é <code>409 Conflict</code>, e a tela deve recarregar o registro antes de oferecer a ação de novo.</p>
+<p>No PostgreSQL, a coluna de sistema <code>xmin</code> pode fazer o papel da versão sem mudar a tabela, e vários ORMs aceitam essa configuração. Uma coluna <code>versao</code> explícita tem a vantagem de funcionar em qualquer banco.</p>
+<div class="ah-callout ah-callout-warn mt-5"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>Cuidado com a cópia velha na memória</strong> Depois de um conflito, muitos ORMs devolvem o objeto que já estava na memória, e não o que está no banco. Antes de reler, descarte o contexto ou force a recarga. Caso contrário, a segunda tentativa decide com os mesmos dados antigos.</div></div>
+<h3 class="ah-h3 mt-6">Mais de uma trava: combine a ordem</h3>
+<p>Se uma operação trava a sala e depois a reserva, e outra faz o inverso, as duas podem esperar uma pela outra para sempre (<em>deadlock</em>). A solução é uma ordem única, escrita e seguida por todos: primeiro a sala, depois a reserva.</p>
+<div class="ah-diagram ah-card p-4 mt-4 overflow-x-auto"><div class="mermaid">
+flowchart LR
+    A["Operação 1&lt;br/&gt;tem a sala, quer a reserva"] --&gt;|espera| B["Operação 2&lt;br/&gt;tem a reserva, quer a sala"]
+    B --&gt;|espera| A
+    C["Regra: sala antes da reserva"] --&gt; D["Ninguém espera em círculo"]
+</div></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-17-03</span>Um UPDATE com <code>WHERE id = 1 AND versao = 4</code> alterou zero linhas. O registro 1 existe. O que isso significa?</p><button class="ah-quiz-opt">O banco está fora do ar.</button><button class="ah-quiz-opt">Outra pessoa alterou o registro depois da leitura, e a decisão precisa ser revista com os dados atuais.</button><button class="ah-quiz-opt">A coluna versao deve ser removida do WHERE.</button><button class="ah-quiz-opt">O índice da tabela está incompleto.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Zero linhas é o sinal do conflito. Remover a versão do WHERE faria o conflito sumir da tela, mas não do mundo: a gravação alheia seria apagada.</p></div></div></section>
+<section id="4-o-reenvio-que-cobra-duas-vezes" data-toc="4. O reenvio que cobra duas vezes" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-rotate text-emerald-400 mr-2"></i>4. O reenvio que cobra duas vezes</h2><div class="ah-prose"><p>O aplicativo envia a cobrança, o servidor grava e a resposta se perde no elevador. O aplicativo não sabe se funcionou e envia de novo. Repetir é o comportamento correto do cliente; reconhecer a repetição é responsabilidade do servidor.</p>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/concorrencia/03-idempotencia.py</p><pre class="ah-code"><code>&quot;&quot;&quot;A resposta se perdeu na rede e o aplicativo reenviou. A cobrança sai uma vez só.&quot;&quot;&quot;
+import json
+import sqlite3
+
+db = sqlite3.connect(&quot;:memory:&quot;, isolation_level=None)
+db.executescript(&quot;&quot;&quot;
+CREATE TABLE cobranca (id INTEGER PRIMARY KEY, paciente TEXT, centavos INT);
+CREATE TABLE idempotencia (chave TEXT PRIMARY KEY, pedido TEXT NOT NULL, resposta TEXT NOT NULL);
+&quot;&quot;&quot;)
+
+def cobrar(chave, pedido):
+    corpo = json.dumps(pedido, sort_keys=True)
+    db.execute(&quot;BEGIN IMMEDIATE&quot;)
+    try:
+        antiga = db.execute(&quot;SELECT pedido, resposta FROM idempotencia WHERE chave = ?&quot;, (chave,)).fetchone()
+        if antiga:
+            # mesma chave com outro conteúdo é erro de quem chamou
+            resposta = (200, json.loads(antiga[1])) if antiga[0] == corpo else (422, &quot;chave usada em outro pedido&quot;)
+        else:
+            cur = db.execute(&quot;INSERT INTO cobranca (paciente, centavos) VALUES (:paciente, :centavos)&quot;, pedido)
+            resposta = (201, {&quot;cobranca&quot;: cur.lastrowid})
+            db.execute(&quot;INSERT INTO idempotencia VALUES (?, ?, ?)&quot;, (chave, corpo, json.dumps(resposta[1])))
+        db.execute(&quot;COMMIT&quot;)      # efeito e registro da chave: ou os dois, ou nenhum
+        return resposta
+    except Exception:
+        db.execute(&quot;ROLLBACK&quot;)
+        raise
+
+print(&quot;1º envio:          &quot;, cobrar(&quot;k-81&quot;, {&quot;paciente&quot;: &quot;Ana&quot;, &quot;centavos&quot;: 12000}))
+print(&quot;reenvio:           &quot;, cobrar(&quot;k-81&quot;, {&quot;paciente&quot;: &quot;Ana&quot;, &quot;centavos&quot;: 12000}))
+print(&quot;chave reaproveitada:&quot;, cobrar(&quot;k-81&quot;, {&quot;paciente&quot;: &quot;Ana&quot;, &quot;centavos&quot;: 99900}))
+print(&quot;cobranças no banco:&quot;, db.execute(&quot;SELECT count(*) FROM cobranca&quot;).fetchone()[0])</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>1º envio:           (201, {&#x27;cobranca&#x27;: 1})
+reenvio:            (200, {&#x27;cobranca&#x27;: 1})
+chave reaproveitada: (422, &#x27;chave usada em outro pedido&#x27;)
+cobranças no banco: 1</code></pre></div>
+<p>Observe três decisões no programa:</p>
+<ul><li>a <strong>chave</strong> nasce no cliente, uma por intenção do usuário, e se mantém nos reenvios;</li><li>a chave e o efeito são gravados na <strong>mesma transação</strong>. Separados, uma queda entre os dois recria o problema;</li><li>a mesma chave com <strong>outro conteúdo</strong> é recusada, porque indica um defeito em quem chamou.</li></ul>
+<p>Helland (2012) discute por que a repetição é inevitável em sistemas distribuídos. O artigo de engenharia da Stripe, nas referências, mostra o mesmo desenho em uma API de pagamentos.</p>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-17-04</span>Onde a chave de idempotência deve ser gerada?</p><button class="ah-quiz-opt">No servidor, a cada requisição recebida.</button><button class="ah-quiz-opt">No cliente, uma vez por ação do usuário, e reutilizada em todos os reenvios daquela ação.</button><button class="ah-quiz-opt">No banco, com AUTOINCREMENT.</button><button class="ah-quiz-opt">No balanceador de carga.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Se o servidor gerasse a chave, cada reenvio pareceria um pedido novo. A chave precisa identificar a intenção, e só o cliente sabe que as duas requisições são a mesma.</p></div></div></section>
+<section id="5-como-testar-o-que-so-falha-as-vezes" data-toc="5. Como testar o que só falha às vezes" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-vial text-emerald-400 mr-2"></i>5. Como testar o que só falha às vezes</h2><div class="ah-prose"><p>Um teste que cria uma reserva e depois outra não encontra nada disso. Para provar a correção:</p>
+<ol><li><strong>Force o encontro.</strong> Use uma barreira para que os dois participantes passem da leitura antes de qualquer gravação, como no primeiro programa.</li><li><strong>Use o banco de verdade.</strong> Bancos em memória para testes costumam ignorar índices únicos, travas e isolamento. Eles aprovam o código com defeito.</li><li><strong>Confira o banco, não só a resposta.</strong> O teste deve contar as reservas gravadas.</li><li><strong>Teste também o caso feliz sob carga.</strong> Quarenta pedidos para quarenta horários diferentes devem gerar quarenta confirmações. Esse teste revela a recusa indevida da seção 2.</li></ol>
+<div class="ah-callout ah-callout-warn mt-5"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>Antes de rodar, confirme em que banco você está</strong> <code>localhost:5432</code> pode ser um túnel aberto para o banco da empresa. Faça a suíte exigir uma variável própria de teste e checar um marcador que só o servidor descartável tem. Endereço local não prova que o banco é local.</div></div></div></section>
+<section id="6-exercicios" data-toc="6. Exercícios" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>6. Exercícios</h2><div class="ah-prose"><div class="ah-card p-5 mt-4"><p class="text-sm text-white font-semibold mb-2"><span class="ah-badge ah-badge-slate mr-2">CP-17-E1</span>Exercício · dificuldade 2/3</p><div class="ah-prose"><p>Para cada regra, escolha entre restrição única, restrição de exclusão, trava, versão ou idempotência: (a) um CPF por clínica; (b) no máximo 30 pessoas por palestra; (c) dois médicos editando o mesmo laudo; (d) salas com períodos livres que não podem se sobrepor; (e) botão "pagar" tocado duas vezes.</p></div><details class="mt-3"><summary class="cursor-pointer text-sm text-emerald-300 font-semibold">Ver gabarito</summary><div class="ah-prose mt-3"><p>(a) <code>UNIQUE (clinica_id, cpf)</code>. (b) Trava na linha da palestra, pois a regra é uma contagem; outra opção é um <code>UPDATE palestra SET vagas = vagas - 1 WHERE id = ? AND vagas &gt; 0</code>, que verifica e grava em um só comando. (c) Versão, com aviso de conflito. (d) Restrição de exclusão sobre intervalos. (e) Idempotência; desabilitar o botão melhora a experiência, mas não garante nada.</p></div></details></div>
+<div class="ah-card p-5 mt-4"><p class="text-sm text-white font-semibold mb-2"><span class="ah-badge ah-badge-slate mr-2">CP-17-E2</span>Exercício · dificuldade 3/3</p><div class="ah-prose"><p>O empréstimo de equipamento tem uma regra: cada aparelho só pode ter um empréstimo aberto. Escreva a restrição no banco e descreva o que a API responde quando ela é violada.</p></div><details class="mt-3"><summary class="cursor-pointer text-sm text-emerald-300 font-semibold">Ver gabarito</summary><div class="ah-prose mt-3"><p>Um índice único <strong>parcial</strong> expressa a regra e permite guardar o histórico:</p><pre class="ah-code"><code>CREATE UNIQUE INDEX ux_emprestimo_aberto
+ON emprestimo (aparelho_id) WHERE devolvido_em IS NULL;</code></pre><p>A API captura a violação desse índice específico, pelo nome, e responde <code>409</code> com uma mensagem como "este aparelho já está emprestado". Outras violações não devem cair na mesma mensagem.</p></div></details></div></div></section>
+<section id="7-no-mercado-de-trabalho" data-toc="7. No mercado de trabalho" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-briefcase text-emerald-400 mr-2"></i>7. No mercado de trabalho</h2><div class="ah-prose"><p>Venda de ingressos, reserva de assentos, estoque e pagamentos dependem dessas decisões. Em entrevistas de <em>system design</em>, "projete um sistema de reservas" é um enunciado clássico, e a parte difícil é explicar o que acontece com dois pedidos simultâneos.</p>
+<p><strong>Para pesquisar:</strong> <em>double booking</em>, <em>lost update</em>, <em>optimistic locking</em>, <code>SELECT ... FOR UPDATE SKIP LOCKED</code>, <em>advisory locks</em>, <em>write skew</em>, <em>Idempotency-Key</em>.</p></div></section>
+<section id="resumo-da-aula" data-toc="Resumo da aula" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-square-check text-emerald-400 mr-2"></i>Resumo da aula</h2><div class="ah-prose"><ul><li>Verificar antes de gravar não garante nada; a regra precisa valer na gravação.</li><li>Prefira restrições do banco; use trava quando a regra depende de contagem.</li><li>Falha de serialização pede nova tentativa, e não uma mensagem de "ocupado".</li><li>A versão torna visível a gravação atropelada.</li><li>A chave de idempotência e o efeito são gravados na mesma transação.</li></ul></div></section>
+<section id="referencias" data-toc="Referências" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-emerald-400 mr-2"></i>Referências</h2><div class="ah-prose"><p><strong>Acadêmicas</strong></p>
+<ul><li>BERENSON, H. et al. A critique of ANSI SQL isolation levels. In: <em>ACM SIGMOD</em>, 1995, p. 1–10.</li><li>HELLAND, P. Idempotence is not a medical condition. <em>ACM Queue</em>, v. 10, n. 4, 2012.</li><li>KUNG, H. T.; ROBINSON, J. T. On optimistic methods for concurrency control. <em>ACM Transactions on Database Systems</em>, v. 6, n. 2, p. 213–226, 1981.</li><li>PORTS, D. R. K.; GRITTNER, K. Serializable snapshot isolation in PostgreSQL. <em>Proceedings of the VLDB Endowment</em>, v. 5, n. 12, p. 1850–1861, 2012.</li></ul>
+<p><strong>Prática e mercado</strong></p>
+<ul><li>POSTGRESQL. <em>Explicit locking</em>. <a href="https://www.postgresql.org/docs/current/explicit-locking.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">postgresql.org/docs/current/explicit-locking.html</a></li><li>POSTGRESQL. <em>Transaction isolation</em>. <a href="https://www.postgresql.org/docs/current/transaction-iso.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">postgresql.org/docs/current/transaction-iso.html</a></li><li>POSTGRESQL. <em>Range types</em>. <a href="https://www.postgresql.org/docs/current/rangetypes.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">postgresql.org/docs/current/rangetypes.html</a></li><li>STRIPE. <em>Designing robust and predictable APIs with idempotency</em>. <a href="https://stripe.com/blog/idempotency" target="_blank" rel="noopener" class="text-sky-400 hover:underline">stripe.com/blog/idempotency</a></li></ul></div></section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+</body>
+</html>
