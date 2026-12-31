@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SQL em produção: paginação, busca, contagem, fuso e plano de execução · Modelagem de Dados e SQL · AcademicHub</title>
+<meta name="description" content="Problemas de SQL que só aparecem com dados reais: linhas que somem na paginação, busca que esconde o resultado certo, contagem feita na aplicação e relatório com o dia errado, com exemplos executáveis e exercícios.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗄️</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="bd/16-sql-em-producao">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao-geral" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-eye text-emerald-400 mr-2"></i>Visão geral</h2><div class="ah-prose"><p>Uma consulta pode estar correta no exercício e errada em produção. Com dez linhas, quase tudo funciona. Com cem mil linhas, importações em lote e pessoas usando o sistema ao mesmo tempo, aparecem defeitos que não geram mensagem de erro: o relatório abre, mas falta gente nele.</p>
+<p>Esta aula reúne cinco desses problemas. Todos os exemplos usam o mesmo cenário: uma <strong>plataforma de agenda usada por várias clínicas</strong>.</p>
+<div class="ah-callout ah-callout-info mt-5"><i class="fa-solid fa-circle-info"></i><div><strong>Sobre o cenário</strong> A plataforma, os nomes e os números são fictícios. Os tipos de problema são recorrentes em sistemas reais. As saídas mostradas vêm da execução dos programas em SQLite.</div></div>
+<p>Ao final, você deverá ser capaz de:</p>
+<ul><li>escrever uma paginação que não perde nem repete linhas;</li><li>fazer uma busca por código que tolera zeros à esquerda e mostra o resultado exato primeiro;</li><li>decidir o que contar no banco e o que contar na aplicação;</li><li>agrupar por dia no fuso de quem lê o relatório;</li><li>ler o plano de execução antes de criar um índice.</li></ul>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>ID</th><th>Tipo</th><th>Tema</th><th>Dificuldade</th><th>Seção</th></tr></thead><tbody><tr><td>CP-16-01</td><td>Teste de múltipla escolha</td><td>paginação</td><td>2/3</td><td>1. A linha que some entre duas páginas</td></tr><tr><td>CP-16-02</td><td>Teste de múltipla escolha</td><td>busca</td><td>2/3</td><td>2. A busca que não acha quem existe</td></tr><tr><td>CP-16-03</td><td>Teste de múltipla escolha</td><td>plano de execução</td><td>2/3</td><td>3. Contar no banco, não na aplicação</td></tr><tr><td>CP-16-04</td><td>Teste de múltipla escolha</td><td>fuso horário</td><td>2/3</td><td>4. O dia que começa às nove da noite</td></tr><tr><td>CP-16-E1</td><td>Exercício discursivo</td><td>paginação</td><td>2/3</td><td>6. Exercícios</td></tr><tr><td>CP-16-E2</td><td>Exercício discursivo</td><td>diagnóstico</td><td>3/3</td><td>6. Exercícios</td></tr></tbody></table></div><p class="text-sm text-slate-400 mt-3">Total: 6 testes (4 de múltipla escolha, 2 discursivos).</p></div></section>
+<section id="1-a-linha-que-some-entre-duas-paginas" data-toc="1. A linha que some entre duas páginas" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-file-lines text-emerald-400 mr-2"></i>1. A linha que some entre duas páginas</h2><div class="ah-prose"><h3 class="ah-h3 mt-6">1.1 O sintoma</h3>
+<p>Uma gestora exporta a lista de consultas do mês e percebe que faltam três pacientes. Na tela, eles aparecem se ela procurar pelo nome. O programa que exporta lê a lista página por página, com <code>LIMIT</code> e <code>OFFSET</code>, ordenando pela data de criação.</p>
+<h3 class="ah-h3 mt-6">1.2 A causa</h3>
+<p>Seis consultas foram importadas em lote e têm <strong>exatamente a mesma data</strong>. <code>ORDER BY criado_em</code> não diz qual delas vem primeiro, então o banco pode escolher uma ordem em cada execução. A documentação do PostgreSQL avisa que, sem uma ordem única, páginas diferentes podem trazer subconjuntos inconsistentes. Basta o plano mudar entre uma página e outra.</p>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/sql/01-paginacao.py</p><pre class="ah-code"><code>&quot;&quot;&quot;Paginação instável: três formas de percorrer 9 linhas, de 3 em 3.&quot;&quot;&quot;
+import sqlite3
+
+def cria():
+    db = sqlite3.connect(&quot;:memory:&quot;)
+    db.execute(&quot;CREATE TABLE consulta (id INTEGER PRIMARY KEY, criado_em TEXT, paciente TEXT)&quot;)
+    # Uma importação em lote gravou seis linhas no mesmo segundo
+    for i, nome in enumerate(&quot;Rui Eva Ana Gil Bia Leo&quot;.split(), start=1):
+        db.execute(&quot;INSERT INTO consulta VALUES (?, &#x27;2030-03-01 08:00:00&#x27;, ?)&quot;, (i, nome))
+    for i, nome in enumerate(&quot;Ivo Noa Zeca&quot;.split(), start=7):
+        db.execute(&quot;INSERT INTO consulta VALUES (?, ?, ?)&quot;, (i, f&quot;2030-03-02 09:00:0{i}&quot;, nome))
+    return db
+
+def confere(rotulo, ids):
+    faltam = sorted(set(range(1, 10)) - set(ids))
+    repetidos = sorted({i for i in ids if ids.count(i) &gt; 1})
+    print(f&quot;{rotulo:&lt;34} lidos={ids} faltam={faltam} repetidos={repetidos}&quot;)
+
+def por_offset(ordem, muda_plano=False):
+    db, ids = cria(), []
+    for pagina in range(3):
+        if muda_plano and pagina == 2:   # alguém cria um índice entre uma página e outra
+            db.execute(&quot;CREATE INDEX ix ON consulta (criado_em, paciente)&quot;)
+        sql = f&quot;SELECT id, criado_em, paciente FROM consulta ORDER BY {ordem} LIMIT 3 OFFSET ?&quot;
+        ids += [linha[0] for linha in db.execute(sql, (pagina * 3,))]
+    return ids
+
+def por_cursor(com_desempate):
+    db, ids, ultimo = cria(), [], (&quot;9999&quot;, 10**9)
+    while True:
+        if com_desempate:
+            linhas = db.execute(&quot;&quot;&quot;SELECT id, criado_em FROM consulta WHERE (criado_em, id) &lt; (?, ?)
+                                   ORDER BY criado_em DESC, id DESC LIMIT 3&quot;&quot;&quot;, ultimo).fetchall()
+        else:
+            linhas = db.execute(&quot;&quot;&quot;SELECT id, criado_em FROM consulta WHERE criado_em &lt; ?
+                                   ORDER BY criado_em DESC LIMIT 3&quot;&quot;&quot;, ultimo[:1]).fetchall()
+        if not linhas:
+            return ids
+        ids += [i for i, _ in linhas]
+        ultimo = (linhas[-1][1], linhas[-1][0])
+
+confere(&quot;OFFSET, ordem com empate&quot;, por_offset(&quot;criado_em DESC&quot;, muda_plano=True))
+confere(&quot;OFFSET, desempate pelo id&quot;, por_offset(&quot;criado_em DESC, id DESC&quot;, muda_plano=True))
+confere(&quot;Cursor sem desempate&quot;, por_cursor(False))
+confere(&quot;Cursor com desempate&quot;, por_cursor(True))</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>OFFSET, ordem com empate           lidos=[9, 8, 7, 1, 2, 3, 2, 5, 3] faltam=[4, 6] repetidos=[2, 3]
+OFFSET, desempate pelo id          lidos=[9, 8, 7, 6, 5, 4, 3, 2, 1] faltam=[] repetidos=[]
+Cursor sem desempate               lidos=[9, 8, 7, 1, 2, 3] faltam=[4, 5, 6] repetidos=[]
+Cursor com desempate               lidos=[9, 8, 7, 6, 5, 4, 3, 2, 1] faltam=[] repetidos=[]</code></pre></div>
+<p>Leia as quatro linhas da saída:</p>
+<ul><li><strong>Ordem com empate</strong>: as consultas 4 e 6 nunca foram lidas, e as 2 e 3 vieram duas vezes. O total de linhas é 9, então uma conferência só pela quantidade não acusa nada.</li><li><strong>Desempate pelo id</strong>: basta acrescentar uma coluna única ao final do <code>ORDER BY</code>.</li><li><strong>Cursor sem desempate</strong>: a paginação por cursor também falha. A condição <code>criado_em &lt; ?</code> pula todas as linhas empatadas com a última.</li><li><strong>Cursor com desempate</strong>: a comparação usa o par <code>(criado_em, id)</code> e lê tudo uma vez.</li></ul>
+<div class="ah-callout ah-callout-tip mt-5"><i class="fa-solid fa-lightbulb"></i><div><strong>Regra prática</strong> Toda consulta paginada termina a ordenação com uma coluna única. Vale para <code>ORDER BY nome</code>, <code>ORDER BY valor</code> e qualquer coluna que o usuário possa escolher na tela.</div></div>
+<h3 class="ah-h3 mt-6">1.3 OFFSET ou cursor?</h3>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>Critério</th><th>OFFSET</th><th>Cursor (<em>keyset</em>)</th></tr></thead><tbody><tr><td>Pular para a página 37</td><td>Sim</td><td>Não, só próxima e anterior</td></tr><tr><td>Custo da página 1.000</td><td>Lê e descarta todas as anteriores</td><td>Parecido com o da página 1, se houver índice</td></tr><tr><td>Linha nova durante a leitura</td><td>Empurra as demais e pode repetir</td><td>Não afeta o que já foi lido</td></tr><tr><td>Indicado para</td><td>Telas administrativas pequenas</td><td>Rolagem infinita, exportação, API pública</td></tr></tbody></table></div>
+<p>Winand (2012) discute esse custo em <em>SQL Performance Explained</em> e mantém uma página dedicada ao problema do <code>OFFSET</code>.</p>
+<div class="ah-callout ah-callout-warn mt-5"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>O outro lado do mesmo defeito</strong> Uma tela que recebe apenas a primeira página e calcula totais, gráficos ou tendências sobre ela apresenta números errados sem avisar. Ou o total vem do banco, ou a tela informa que mostra só os 20 mais recentes.</div></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="2"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-16-01</span>Uma listagem usa <code>ORDER BY criado_em DESC LIMIT 20 OFFSET 20</code>. Qual mudança garante que nenhuma linha se perca entre as páginas por causa de empates?</p><button class="ah-quiz-opt">Aumentar o LIMIT para 100.</button><button class="ah-quiz-opt">Criar um índice em criado_em.</button><button class="ah-quiz-opt">Acrescentar uma coluna única ao final da ordenação: <code>ORDER BY criado_em DESC, id DESC</code>.</button><button class="ah-quiz-opt">Usar SELECT DISTINCT.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O problema é a ordem indefinida entre linhas empatadas. Um índice pode até mudar essa ordem, como a simulação mostrou. Só o desempate por coluna única define uma ordem total.</p></div></div></section>
+<section id="2-a-busca-que-nao-acha-quem-existe" data-toc="2. A busca que não acha quem existe" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass text-emerald-400 mr-2"></i>2. A busca que não acha quem existe</h2><div class="ah-prose"><p>A recepcionista digita <code>7</code> e não encontra a paciente do prontuário 7. No banco, o prontuário está gravado como <code>000007</code>, porque veio de uma importação antiga. O primeiro conserto costuma ser trocar a igualdade por "contém". Ele cria um defeito novo.</p>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/sql/02-busca-codigo.py</p><pre class="ah-code"><code>&quot;&quot;&quot;Busca por código: zeros à esquerda e o resultado certo escondido na página 2.&quot;&quot;&quot;
+import sqlite3
+
+db = sqlite3.connect(&quot;:memory:&quot;)
+db.execute(&quot;CREATE TABLE paciente (id INTEGER PRIMARY KEY, prontuario TEXT, nome TEXT)&quot;)
+nomes = [f&quot;Paciente {i:03d}&quot; for i in range(1, 400)]
+db.executemany(&quot;INSERT INTO paciente (prontuario, nome) VALUES (?, ?)&quot;,
+               [(f&quot;{i:06d}&quot;, n) for i, n in enumerate(nomes, start=1)])
+# O paciente 7 tem um nome que fica no fim da ordem alfabética
+db.execute(&quot;UPDATE paciente SET nome = &#x27;Zilda&#x27; WHERE prontuario = &#x27;000007&#x27;&quot;)
+
+def tenta(rotulo, sql, *args):
+    achados = db.execute(sql, args).fetchall()
+    posicao = next((i for i, (p, _) in enumerate(achados, 1) if p == &quot;000007&quot;), None)
+    print(f&quot;{rotulo:&lt;32} {len(achados):&gt;2} linha(s) | Zilda na posição: {posicao}&quot;)
+
+digitado = &quot;7&quot;
+tenta(&quot;igualdade exata&quot;, &quot;SELECT prontuario, nome FROM paciente WHERE prontuario = ?&quot;, digitado)
+tenta(&quot;contém, ordenado por nome&quot;,
+      &quot;SELECT prontuario, nome FROM paciente WHERE prontuario LIKE &#x27;%&#x27; || ? || &#x27;%&#x27; ORDER BY nome LIMIT 10&quot;, digitado)
+tenta(&quot;contém, exato primeiro&quot;,
+      &quot;&quot;&quot;SELECT prontuario, nome FROM paciente WHERE prontuario LIKE &#x27;%&#x27; || ?1 || &#x27;%&#x27;
+         ORDER BY ltrim(prontuario, &#x27;0&#x27;) &lt;&gt; ltrim(?1, &#x27;0&#x27;), nome, id LIMIT 10&quot;&quot;&quot;, digitado)</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>igualdade exata                   0 linha(s) | Zilda na posição: None
+contém, ordenado por nome        10 linha(s) | Zilda na posição: None
+contém, exato primeiro           10 linha(s) | Zilda na posição: 1</code></pre></div>
+<p>Na segunda tentativa a consulta trouxe dez linhas, e a pessoa certa não estava entre elas. Os prontuários 17, 27, 70 e outros também contêm "7", vêm antes na ordem alfabética, e o <code>LIMIT 10</code> cortou o resultado exato. A busca parece funcionar, pois devolve gente. Só devolve a gente errada.</p>
+<p>Há três níveis de correção:</p>
+<ol><li><strong>Na consulta</strong>: comparar sem os zeros e ordenar o resultado exato primeiro.</li><li><strong>Na gravação</strong>: normalizar o código em um único lugar, para que <code>7</code> e <code>000007</code> virem o mesmo valor.</li><li><strong>No esquema</strong>: impedir a volta do problema com uma restrição, como <code>CHECK (prontuario = ltrim(prontuario, '0'))</code>, ou com um índice único sobre a forma normalizada.</li></ol>
+<div class="ah-callout ah-callout-warn mt-5"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>Corrigir só os dados não resolve</strong> Um <code>UPDATE</code> que remove os zeros funciona até a próxima importação. Enquanto o ponto de entrada aceitar as duas formas, o defeito volta.</div></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-16-02</span>Por que ordenar por "resultado exato primeiro" importa mais quando existe um LIMIT?</p><button class="ah-quiz-opt">Porque o LIMIT só funciona com ORDER BY.</button><button class="ah-quiz-opt">Porque sem essa ordem o resultado exato pode ficar fora das linhas devolvidas, e a tela parece dizer que ele não existe.</button><button class="ah-quiz-opt">Porque a ordenação torna a consulta mais rápida.</button><button class="ah-quiz-opt">Porque o LIKE exige ordenação.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O corte acontece depois da ordenação. Se o critério for o nome, a linha mais relevante pode ser descartada antes de chegar à tela.</p></div></div></section>
+<section id="3-contar-no-banco-nao-na-aplicacao" data-toc="3. Contar no banco, não na aplicação" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-calculator text-emerald-400 mr-2"></i>3. Contar no banco, não na aplicação</h2><div class="ah-prose"><p>O sininho da tela mostra quantos avisos não foram lidos, e cada navegador aberto pergunta isso a cada 30 segundos. A primeira versão buscava todos os avisos do usuário e contava em memória. O custo crescia com o <strong>histórico</strong> da pessoa, embora a resposta fosse sempre um número pequeno.</p>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/sql/03-indice-e-contagem.py</p><pre class="ah-code"><code>&quot;&quot;&quot;O plano de execução mostra o que cada forma de escrever a consulta custa.&quot;&quot;&quot;
+import sqlite3
+
+db = sqlite3.connect(&quot;:memory:&quot;)
+db.execute(&quot;CREATE TABLE aviso (id INTEGER PRIMARY KEY, usuario_id INT, lido INT, criado_em TEXT, texto TEXT)&quot;)
+db.executemany(&quot;INSERT INTO aviso (usuario_id, lido, criado_em, texto) VALUES (?, ?, ?, &#x27;x&#x27;)&quot;,
+               [(i % 50, int(i % 20 != 0), f&quot;2030-01-{i % 28 + 1:02d}&quot;) for i in range(20_000)])
+db.execute(&quot;CREATE INDEX ix_nao_lidos ON aviso (usuario_id) WHERE lido = 0&quot;)
+db.execute(&quot;CREATE INDEX ix_criado ON aviso (criado_em)&quot;)
+
+def plano(rotulo, sql):
+    passos = [l[3] for l in db.execute(&quot;EXPLAIN QUERY PLAN &quot; + sql)]
+    print(f&quot;{rotulo}\n   {passos[0]}&quot;)
+
+# Contador do sininho: a tela pede isto a cada 30 segundos
+em_memoria = db.execute(&quot;SELECT * FROM aviso WHERE usuario_id = 10&quot;).fetchall()
+print(&quot;contando na aplicação: linhas trafegadas =&quot;, len(em_memoria),
+      &quot;| não lidos =&quot;, sum(1 for l in em_memoria if l[2] == 0))
+no_banco = db.execute(&quot;SELECT count(*) FROM aviso WHERE usuario_id = 10 AND lido = 0&quot;).fetchall()
+print(&quot;contando no banco:     linhas trafegadas =&quot;, len(no_banco), &quot;  | não lidos =&quot;, no_banco[0][0])
+print()
+plano(&quot;contador com índice parcial&quot;, &quot;SELECT count(*) FROM aviso WHERE usuario_id = 10 AND lido = 0&quot;)
+plano(&quot;função sobre a coluna&quot;, &quot;SELECT id FROM aviso WHERE substr(criado_em, 1, 10) = &#x27;2030-01-05&#x27;&quot;)
+plano(&quot;faixa sobre a coluna&quot;, &quot;SELECT id FROM aviso WHERE criado_em &gt;= &#x27;2030-01-05&#x27; AND criado_em &lt; &#x27;2030-01-06&#x27;&quot;)</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>contando na aplicação: linhas trafegadas = 400 | não lidos = 200
+contando no banco:     linhas trafegadas = 1   | não lidos = 200
+
+contador com índice parcial
+   SEARCH aviso USING COVERING INDEX ix_nao_lidos (usuario_id=?)
+função sobre a coluna
+   SCAN aviso USING COVERING INDEX ix_criado
+faixa sobre a coluna
+   SEARCH aviso USING COVERING INDEX ix_criado (criado_em&gt;? AND criado_em&lt;?)</code></pre></div>
+<p>As duas primeiras linhas dão a mesma resposta: 200. A diferença está em 400 linhas trafegadas contra uma. O índice <strong>parcial</strong>, que guarda só os avisos não lidos, permite responder sem tocar na tabela.</p>
+<p>As duas últimas mostram um erro comum: aplicar função sobre a coluna. <code>substr(criado_em, 1, 10) = '2030-01-05'</code> obriga a ler tudo (<code>SCAN</code>), enquanto a faixa equivalente usa o índice para ir direto ao trecho (<code>SEARCH</code>).</p>
+<div class="ah-callout ah-callout-tip mt-5"><i class="fa-solid fa-lightbulb"></i><div><strong>Antes de comprar cache</strong> Um cache esconde uma consulta ruim, mas não a corrige: quando ele expira, o custo volta. Primeiro reduza o que a consulta lê. Depois decida se o cache ainda compensa.</div></div>
+<h3 class="ah-h3 mt-6">Medir antes de otimizar</h3>
+<p>No PostgreSQL, a extensão <code>pg_stat_statements</code> acumula o tempo gasto por tipo de consulta. Uma pergunta útil é: <strong>que fatia do tempo total esta consulta representa?</strong> Se for 3%, deixá-la duas vezes mais rápida melhora o banco em 1,5%. É a lei de Amdahl (1967) aplicada ao banco.</p>
+<pre class="ah-code"><code>SELECT round((100 * total_exec_time / sum(total_exec_time) OVER ())::numeric, 1) AS pct,
+       calls,
+       round(mean_exec_time::numeric, 2) AS media_ms,
+       left(query, 60) AS consulta
+FROM pg_stat_statements
+ORDER BY total_exec_time DESC
+LIMIT 10;</code></pre>
+<div class="ah-callout ah-callout-info mt-5"><i class="fa-solid fa-circle-info"></i><div><strong>Uma otimização pode piorar o caso comum</strong> Mover uma paginação para o banco reduz o trabalho de quem tem milhares de avisos, mas pode deixar mais lenta a consulta de quem tem setenta, que é a maioria. Meça o caso típico e o extremo. Se o típico piorar e o extremo quase não existir, a mudança não deve entrar.</div></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="2"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-16-03</span>Qual filtro consegue usar um índice comum em <code>criado_em</code> para ler só o dia desejado?</p><button class="ah-quiz-opt"><code>WHERE date(criado_em) = '2030-01-05'</code></button><button class="ah-quiz-opt"><code>WHERE substr(criado_em, 1, 10) = '2030-01-05'</code></button><button class="ah-quiz-opt"><code>WHERE criado_em &gt;= '2030-01-05' AND criado_em &lt; '2030-01-06'</code></button><button class="ah-quiz-opt"><code>WHERE criado_em LIKE '%01-05%'</code></button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O índice está ordenado pelo valor da coluna. Uma faixa sobre a própria coluna aproveita essa ordem. Uma função sobre a coluna produz outro valor, que o índice comum não conhece.</p></div></div></section>
+<section id="4-o-dia-que-comeca-as-nove-da-noite" data-toc="4. O dia que começa às nove da noite" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-clock text-emerald-400 mr-2"></i>4. O dia que começa às nove da noite</h2><div class="ah-prose"><p>É comum gravar horários em UTC, e é uma boa prática. O erro aparece na <strong>leitura</strong>. Às 21h de São Paulo já é meia-noite em UTC, e um agrupamento por dia joga o atendimento da noite para o dia seguinte.</p>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/sql/04-fuso.py</p><pre class="ah-code"><code>&quot;&quot;&quot;O mesmo dado em UTC gera dois relatórios diários diferentes.&quot;&quot;&quot;
+import sqlite3
+
+db = sqlite3.connect(&quot;:memory:&quot;)
+db.execute(&quot;CREATE TABLE atendimento (id INTEGER PRIMARY KEY, inicio_utc TEXT)&quot;)
+db.executemany(&quot;INSERT INTO atendimento (inicio_utc) VALUES (?)&quot;, [
+    (&quot;2030-05-10 11:00:00&quot;,),   # 08h em São Paulo, dia 10
+    (&quot;2030-05-10 23:30:00&quot;,),   # 20h30 em São Paulo, dia 10
+    (&quot;2030-05-11 00:30:00&quot;,),   # 21h30 em São Paulo, ainda dia 10
+    (&quot;2030-05-11 01:45:00&quot;,),   # 22h45 em São Paulo, ainda dia 10
+    (&quot;2030-05-11 12:00:00&quot;,),   # 09h em São Paulo, dia 11
+])
+print(&quot;por dia em UTC:  &quot;, db.execute(
+    &quot;SELECT date(inicio_utc), count(*) FROM atendimento GROUP BY 1&quot;).fetchall())
+print(&quot;por dia local:   &quot;, db.execute(
+    &quot;SELECT date(inicio_utc, &#x27;-3 hours&#x27;), count(*) FROM atendimento GROUP BY 1&quot;).fetchall())</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>por dia em UTC:   [(&#x27;2030-05-10&#x27;, 2), (&#x27;2030-05-11&#x27;, 3)]
+por dia local:    [(&#x27;2030-05-10&#x27;, 4), (&#x27;2030-05-11&#x27;, 1)]</code></pre></div>
+<p>O total é o mesmo, cinco atendimentos, mas a distribuição muda de 2 e 3 para 4 e 1. Ninguém percebe olhando a soma.</p>
+<ul><li><strong>Em dados enviados ao navegador</strong>: mande o instante em UTC com o sufixo <code>Z</code> e deixe o navegador converter.</li><li><strong>Em texto montado no servidor</strong> (e-mail, PDF, planilha): converta explicitamente para o fuso do cliente. É o caminho mais esquecido, porque não passa pelo navegador.</li><li><strong>Em agrupamento por dia</strong>: converta antes de agrupar. No PostgreSQL, <code>date_trunc('day', inicio AT TIME ZONE 'America/Sao_Paulo')</code>.</li></ul>
+<p>O exemplo usa <code>-3 hours</code> por simplicidade. Em código real, use o <strong>nome</strong> do fuso: o deslocamento de uma região pode mudar por lei, e a base de fusos registra essas mudanças.</p>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-16-04</span>Um e-mail de confirmação mostra a consulta das 7h como se fosse às 10h. A tela mostra 7h. Qual é a causa mais provável?</p><button class="ah-quiz-opt">O banco gravou o horário errado.</button><button class="ah-quiz-opt">O texto do e-mail foi montado no servidor com o valor em UTC, sem converter para o fuso local.</button><button class="ah-quiz-opt">O navegador do paciente está com o relógio adiantado.</button><button class="ah-quiz-opt">O índice da coluna está corrompido.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Se a tela está certa, o dado está certo. A tela converte no navegador. O e-mail é formatado no servidor e precisa de conversão explícita.</p></div></div></section>
+<section id="5-roteiro-de-investigacao" data-toc="5. Roteiro de investigação" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-route text-emerald-400 mr-2"></i>5. Roteiro de investigação</h2><div class="ah-prose"><p>Use esta sequência quando alguém disser que "o relatório está errado":</p>
+<div class="ah-stepper mt-4"><pre class="ah-code ah-stepper-code"><code>SELECT ...
+FROM consulta c
+LEFT JOIN paciente p ON p.id = c.paciente_id
+WHERE c.clinica_id = 100
+  AND c.inicio &gt;= &#x27;2030-05-01&#x27;
+GROUP BY ...
+ORDER BY c.criado_em DESC
+LIMIT 20;</code></pre><script type="application/json" class="ah-steps">[{"linha": 0, "titulo": "O número esperado", "texto": "Combine com o usuário um caso concreto: qual linha falta? Um exemplo vale mais que \"está errado\"."}, {"linha": 2, "titulo": "A junção multiplica ou descarta?", "texto": "Conte as linhas antes e depois de cada JOIN. Um LEFT JOIN de um para muitos repete a linha principal e infla as somas."}, {"linha": 3, "titulo": "O escopo está certo?", "texto": "Confirme o cliente (clínica) e as linhas excluídas logicamente."}, {"linha": 4, "titulo": "A borda da data", "texto": "Verifique o fuso e se o limite inclui ou exclui o último dia."}, {"linha": 5, "titulo": "O agrupamento", "texto": "Confira se o dia foi calculado no fuso de quem lê."}, {"linha": 6, "titulo": "A ordem é total?", "texto": "Sem coluna única no final, a paginação não é confiável."}, {"linha": 7, "titulo": "A tela mostra tudo?", "texto": "Veja se alguém soma apenas a primeira página."}]</script></div></div></section>
+<section id="6-exercicios" data-toc="6. Exercícios" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>6. Exercícios</h2><div class="ah-prose"><div class="ah-card p-5 mt-4"><p class="text-sm text-white font-semibold mb-2"><span class="ah-badge ah-badge-slate mr-2">CP-16-E1</span>Exercício · dificuldade 2/3</p><div class="ah-prose"><p>Uma API devolve pedidos com <code>ORDER BY valor DESC LIMIT 50 OFFSET :n</code>. Muitos pedidos têm o mesmo valor. Reescreva a consulta com cursor e diga qual índice ela precisa.</p></div><details class="mt-3"><summary class="cursor-pointer text-sm text-emerald-300 font-semibold">Ver gabarito</summary><div class="ah-prose mt-3"><p>A ordenação precisa de desempate, e o cursor deve comparar as duas colunas juntas:</p><pre class="ah-code"><code>SELECT id, valor FROM pedido
+WHERE (valor, id) &lt; (:ultimo_valor, :ultimo_id)
+ORDER BY valor DESC, id DESC
+LIMIT 50;</code></pre><p>O índice é <code>(valor, id)</code>. O banco pode percorrê-lo de trás para a frente. Uma resposta incompleta usa apenas <code>valor &lt; :ultimo_valor</code>, que pula os pedidos empatados.</p></div></details></div>
+<div class="ah-card p-5 mt-4"><p class="text-sm text-white font-semibold mb-2"><span class="ah-badge ah-badge-slate mr-2">CP-16-E2</span>Exercício · dificuldade 3/3</p><div class="ah-prose"><p>Um painel mostra "tempo médio de espera: 9 dias". A equipe acha o número absurdo, porque quase todos esperam um ou dois. Que duas hipóteses você verificaria primeiro, e com quais consultas?</p></div><details class="mt-3"><summary class="cursor-pointer text-sm text-emerald-300 font-semibold">Ver gabarito</summary><div class="ah-prose mt-3"><p>Primeira hipótese: poucos valores extremos puxam a média. Compare a média com a mediana, usando <code>percentile_cont(0.5) WITHIN GROUP (ORDER BY espera)</code> no PostgreSQL, e liste os dez maiores. Um registro esquecido em aberto por meses explica o efeito. Segunda hipótese: uma junção um para muitos repete linhas. Compare <code>count(*)</code> com <code>count(DISTINCT c.id)</code>. Se forem diferentes, a média está ponderada por repetições. Uma boa resposta não apaga os extremos sem entender por que existem.</p></div></details></div></div></section>
+<section id="7-no-mercado-de-trabalho" data-toc="7. No mercado de trabalho" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-briefcase text-emerald-400 mr-2"></i>7. No mercado de trabalho</h2><div class="ah-prose"><p>APIs públicas de grande volume costumam oferecer paginação por cursor, pelos motivos da seção 1. Em entrevistas para vagas de dados e back-end, é comum pedir a leitura de um plano de execução e a correção de uma consulta lenta. O diferencial está em explicar <strong>como você soube</strong> onde estava o custo.</p>
+<p><strong>Para pesquisar:</strong> <em>keyset pagination</em>, <em>partial index</em>, <em>covering index</em>, <em>sargable query</em>, <code>EXPLAIN (ANALYZE, BUFFERS)</code>, <code>pg_stat_statements</code>, IANA <em>time zone database</em>.</p></div></section>
+<section id="resumo-da-aula" data-toc="Resumo da aula" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-square-check text-emerald-400 mr-2"></i>Resumo da aula</h2><div class="ah-prose"><ul><li>Paginação exige ordem total: termine o <code>ORDER BY</code> com uma coluna única.</li><li>Com <code>LIMIT</code>, a relevância precisa entrar na ordenação, ou o resultado exato some.</li><li>Conte e filtre no banco; não traga linhas para contar.</li><li>Não aplique função sobre a coluna filtrada quando uma faixa resolve.</li><li>Grave em UTC, agrupe e escreva textos no fuso de quem lê.</li></ul></div></section>
+<section id="referencias" data-toc="Referências" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-emerald-400 mr-2"></i>Referências</h2><div class="ah-prose"><p><strong>Acadêmicas e livros</strong></p>
+<ul><li>AMDAHL, G. M. Validity of the single processor approach to achieving large scale computing capabilities. In: <em>AFIPS Spring Joint Computer Conference</em>, 1967, p. 483–485.</li><li>KLEPPMANN, M. <em>Designing Data-Intensive Applications</em>. Sebastopol: O'Reilly, 2017.</li><li>WINAND, M. <em>SQL Performance Explained</em>. Viena: Markus Winand, 2012.</li></ul>
+<p><strong>Prática e mercado</strong></p>
+<ul><li>POSTGRESQL. <em>LIMIT and OFFSET</em>. <a href="https://www.postgresql.org/docs/current/queries-limit.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">postgresql.org/docs/current/queries-limit.html</a></li><li>POSTGRESQL. <em>Partial indexes</em>. <a href="https://www.postgresql.org/docs/current/indexes-partial.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">postgresql.org/docs/current/indexes-partial.html</a></li><li>POSTGRESQL. <em>pg_stat_statements</em>. <a href="https://www.postgresql.org/docs/current/pgstatstatements.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">postgresql.org/docs/current/pgstatstatements.html</a></li><li>WINAND, M. <em>We need tool support for keyset pagination</em>. <a href="https://use-the-index-luke.com/no-offset" target="_blank" rel="noopener" class="text-sky-400 hover:underline">use-the-index-luke.com/no-offset</a></li></ul></div></section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+</body>
+</html>

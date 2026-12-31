@@ -12,9 +12,16 @@ Sintaxe suportada (além de Markdown básico: títulos, listas, tabelas, código
   :::quiz ID | dif | tema     teste de múltipla escolha (linhas P:, A), *B) correta, X: explicação)
   :::exercicio ID | dif | tema    exercício discursivo; ':::gabarito' separa a resolução
   :::anim                     animação (chaves: canvas, ctl, cap, desenha, gera, velocidade, opcoes)
+  :::mermaid                  diagrama Mermaid (fonte até o ':::')
+  :::passos                   passo a passo animado: código, linha '===' e passos 'linha | título | texto'
+                              (linha é índice base 0 do código; -1 não destaca nada)
   :::                         fecha um bloco
+
+Casos práticos: casos/<slug>.md usa a mesma sintaxe, mas pode pertencer a outra disciplina.
+O cabeçalho informa 'disciplina' (slug da pasta) e 'nome_disciplina' (usado no <title>).
 """
 import html
+import json
 import os
 import re
 import subprocess
@@ -22,6 +29,8 @@ import sys
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 AULAS = os.path.join(BASE, 'aulas')
+CASOS = os.path.join(BASE, 'casos')
+DISCIPLINAS = os.path.join(BASE, '..', '..')
 EXEMPLOS = os.path.join(BASE, 'exemplos')
 DESTINO = os.path.join(BASE, '..', 'topicos')
 
@@ -47,6 +56,9 @@ def inline(s):
     s = re.sub(r'(?<![\w*])\*([^*\n]+?)\*(?![\w*])', r'<em>\1</em>', s)
     s = re.sub(r'\[([^\]]+)\]\((https?://[^)\s]+)\)',
                r'<a href="\2" target="_blank" rel="noopener" class="text-sky-400 hover:underline">\1</a>', s)
+    # links entre páginas do próprio site abrem na mesma aba
+    s = re.sub(r'\[([^\]]+)\]\(((?:\.\./)*[\w/-]+\.html(?:#[\w-]+)?)\)',
+               r'<a href="\2" class="text-sky-400 hover:underline">\1</a>', s)
     s = re.sub(r'\x00(\d+)\x00',
                lambda m: '<code>' + html.escape(codigos[int(m.group(1))], quote=False) + '</code>', s)
     return s
@@ -101,6 +113,38 @@ def renderiza(linhas, sec_ref):
             fecha_par()
             out.append(bloco_run(t[len(':::run '):].strip()))
             i += 1
+            continue
+
+        if t == ':::mermaid':
+            fecha_par()
+            buf = []
+            i += 1
+            while i < len(linhas) and linhas[i].strip() != ':::':
+                buf.append(linhas[i])
+                i += 1
+            i += 1
+            out.append('<div class="ah-diagram ah-card p-4 mt-4 overflow-x-auto"><div class="mermaid">\n'
+                       + html.escape('\n'.join(buf), quote=False) + '\n</div></div>')
+            continue
+
+        if t == ':::passos':
+            fecha_par()
+            cod, passos, alvo = [], [], 'cod'
+            i += 1
+            while i < len(linhas) and linhas[i].strip() != ':::':
+                if linhas[i].strip() == '===':
+                    alvo = 'passos'
+                elif alvo == 'cod':
+                    cod.append(linhas[i])
+                elif linhas[i].strip():
+                    n, tit, txt = [x.strip() for x in linhas[i].split('|', 2)]
+                    assert int(n) < len(cod), 'passo aponta para linha inexistente: ' + linhas[i]
+                    passos.append({'linha': int(n), 'titulo': tit, 'texto': inline(txt)})
+                i += 1
+            i += 1
+            out.append('<div class="ah-stepper mt-4"><pre class="ah-code ah-stepper-code"><code>'
+                       + html.escape('\n'.join(cod)) + '</code></pre><script type="application/json" class="ah-steps">'
+                       + json.dumps(passos, ensure_ascii=False).replace('</', '<\\/') + '</script></div>')
             continue
 
         if t == ':::mapa':
@@ -341,7 +385,9 @@ def monta(md_path):
     desc = meta.get('desc', '')
     icone_doc = meta.get('favicon', '🏭')
     topic = meta['topic']
-    scripts = '<script src="../../../assets/js/data.js"></script>\n<script src="../../../assets/js/hub.js"></script>\n'
+    scripts = '<script src="../../../assets/js/data.js"></script>\n<script src="../../../assets/js/hub.js?v=tema3"></script>\n'
+    if 'class="mermaid"' in corpo_html:
+        scripts = '<script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>\n' + scripts
     if tem_anim:
         scripts += ('<script src="../../../assets/js/estrutura-dados.js"></script>\n'
                     '<script src="../../../assets/js/engenharia.js"></script>\n<script>\n(function () {\n  \'use strict\';\n\n'
@@ -352,12 +398,13 @@ def monta(md_path):
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{html.escape(titulo)} · Engenharia de Software, Arquitetura e Programação · AcademicHub</title>
+<title>{html.escape(titulo)} · {html.escape(meta.get('nome_disciplina', 'Engenharia de Software, Arquitetura e Programação'))} · AcademicHub</title>
 <meta name="description" content="{html.escape(desc, quote=True)}">
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../../../assets/css/hub.css">
+<script>try{{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}}catch(e){{}}</script>
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>{icone_doc}</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="{html.escape(topic)}">
@@ -394,11 +441,14 @@ def monta(md_path):
 
 
 def main():
-    arquivos = sys.argv[1:] or sorted(f for f in os.listdir(AULAS) if f.endswith('.md'))
+    arquivos = sys.argv[1:] or (
+        sorted(f for f in os.listdir(AULAS) if f.endswith('.md')) +
+        sorted(os.path.join(CASOS, f) for f in os.listdir(CASOS) if f.endswith('.md')))
     for nome in arquivos:
-        caminho = nome if os.path.isabs(nome) else os.path.join(AULAS, nome)
+        caminho = next(c for c in (nome, os.path.join(AULAS, nome), os.path.join(CASOS, nome)) if os.path.isfile(c))
         meta, pagina = monta(caminho)
-        destino = os.path.join(DESTINO, os.path.basename(caminho).replace('.md', '.html'))
+        pasta = os.path.join(DISCIPLINAS, meta['disciplina'], 'topicos') if 'disciplina' in meta else DESTINO
+        destino = os.path.join(pasta, os.path.basename(caminho).replace('.md', '.html'))
         with open(destino, 'w', encoding='utf-8') as f:
             f.write(pagina)
         print('ok', os.path.basename(destino), 'testes:', len(TESTES), 'animacoes:', len(ANIMS))

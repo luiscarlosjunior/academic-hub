@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Resiliência na prática: quedas, filas, limites, cache e modo offline · Arquitetura de Sistemas e System Design · AcademicHub</title>
+<meta name="description" content="O que acontece quando uma parte do sistema para: tempo limite, fila limitada, limite de tentativas atrás de CDN, cache por cliente e operação sem internet, com simulações executáveis e exercícios.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛟</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="arq/10-resiliencia-na-pratica">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao-geral" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-eye text-emerald-400 mr-2"></i>Visão geral</h2><div class="ah-prose"><p>Um sistema resiliente falha em partes, e não de uma vez. Esta aula percorre cinco situações da plataforma fictícia de clínicas apresentada na aula 9. Em cada uma, uma proteção bem-intencionada também pode causar um problema novo.</p>
+<p>Waldo et al. (1994) já alertavam que uma chamada remota não é uma chamada local lenta: ela pode falhar pela metade, e quem chamou não sabe o que aconteceu.</p>
+<div class="ah-callout ah-callout-info mt-5"><i class="fa-solid fa-circle-info"></i><div><strong>Sobre os números</strong> Os programas são simulações pequenas, com premissas visíveis no código. Eles mostram o mecanismo, e não a medição de um sistema real.</div></div>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>ID</th><th>Tipo</th><th>Tema</th><th>Dificuldade</th><th>Seção</th></tr></thead><tbody><tr><td>CP-10-01</td><td>Teste de múltipla escolha</td><td>filas</td><td>2/3</td><td>1. A dependência que para</td></tr><tr><td>CP-10-02</td><td>Teste de múltipla escolha</td><td>X-Forwarded-For</td><td>3/3</td><td>2. Limite de tentativas atrás de uma CDN</td></tr><tr><td>CP-10-03</td><td>Teste de múltipla escolha</td><td>cache</td><td>2/3</td><td>3. Cache: rápido, e às vezes errado</td></tr><tr><td>CP-10-04</td><td>Teste de múltipla escolha</td><td>offline</td><td>2/3</td><td>4. Quando a internet cai na recepção</td></tr><tr><td>CP-10-E1</td><td>Exercício discursivo</td><td>tempo limite</td><td>2/3</td><td>6. Exercícios</td></tr><tr><td>CP-10-E2</td><td>Exercício discursivo</td><td>análise de falhas</td><td>3/3</td><td>6. Exercícios</td></tr></tbody></table></div><p class="text-sm text-slate-400 mt-3">Total: 6 testes (4 de múltipla escolha, 2 discursivos).</p></div></section>
+<section id="1-a-dependencia-que-para" data-toc="1. A dependência que para" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-hourglass-half text-emerald-400 mr-2"></i>1. A dependência que para</h2><div class="ah-prose"><p>O serviço de e-mail fica dez minutos fora. Marcar consulta não depende de e-mail, mas o sistema inteiro para. O envio estava <strong>dentro</strong> da requisição, e o cliente HTTP esperava até cem segundos.</p>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/resiliencia/02-fila-limitada.py</p><pre class="ah-code"><code>&quot;&quot;&quot;O serviço de e-mail para por 10 minutos. O que acontece com a memória e com o usuário?&quot;&quot;&quot;
+
+CHEGADA, PARADA_S, ENVIO_S = 5, 600, 20     # mensagens/s, segundos parado, mensagens/s ao voltar
+
+def simula(nome, limite):
+    fila = pico = descartadas = 0
+    for s in range(1200):
+        for _ in range(CHEGADA):
+            if limite is not None and fila &gt;= limite:
+                descartadas += 1             # recusa registrada, e não silenciosa
+            else:
+                fila += 1
+        if s &gt;= PARADA_S:
+            fila = max(0, fila - ENVIO_S)
+        pico = max(pico, fila)
+    print(f&quot;{nome:&lt;22} pico na fila={pico:&gt;5}  recusadas={descartadas:&gt;4}  fila ao final={fila}&quot;)
+
+simula(&quot;fila sem limite&quot;, None)
+simula(&quot;fila limitada a 2.000&quot;, 2000)
+
+print(&quot;envio dentro da requisição, com tempo limite de 100 s:&quot;)
+print(&quot;   requisições presas ao mesmo tempo =&quot;, CHEGADA * 100)
+print(&quot;envio dentro da requisição, com tempo limite de 2 s:&quot;)
+print(&quot;   requisições presas ao mesmo tempo =&quot;, CHEGADA * 2)</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>fila sem limite        pico na fila= 3000  recusadas=   0  fila ao final=0
+fila limitada a 2.000  pico na fila= 2000  recusadas=1005  fila ao final=0
+envio dentro da requisição, com tempo limite de 100 s:
+   requisições presas ao mesmo tempo = 500
+envio dentro da requisição, com tempo limite de 2 s:
+   requisições presas ao mesmo tempo = 10</code></pre></div>
+<p>São três decisões, e cada uma tem um preço:</p>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>Decisão</th><th>O que resolve</th><th>O que você aceita</th></tr></thead><tbody><tr><td>Tempo limite curto</td><td>Libera a requisição</td><td>Desistir de envios que dariam certo</td></tr><tr><td>Fila fora da requisição</td><td>O usuário não espera</td><td>O aviso pode atrasar</td></tr><tr><td>Limite na fila</td><td>A memória não estoura</td><td>Escolher o que recusar quando encher</td></tr></tbody></table></div>
+<div class="ah-callout ah-callout-warn mt-5"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>Fila em memória some na publicação</strong> Uma fila dentro do processo resolve a espera, mas perde o conteúdo a cada reinício. Para o que não pode se perder, grave a tarefa no banco na mesma transação ou use um serviço de filas. E conte as recusas: descartar em silêncio é outra forma de perder dados.</div></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-10-01</span>Por que uma fila sem limite pode derrubar o sistema que ela deveria proteger?</p><button class="ah-quiz-opt">Porque filas são lentas.</button><button class="ah-quiz-opt">Porque, com o consumidor parado, ela cresce até esgotar a memória do processo, e tudo o que roda nele cai junto.</button><button class="ah-quiz-opt">Porque a ordem das mensagens se perde.</button><button class="ah-quiz-opt">Porque o produtor precisa esperar.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O limite transforma uma queda total em uma recusa parcial e visível. Dá para alertar, tentar depois ou avisar o usuário.</p></div></div></section>
+<section id="2-limite-de-tentativas-atras-de-uma-cdn" data-toc="2. Limite de tentativas atrás de uma CDN" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-user-shield text-emerald-400 mr-2"></i>2. Limite de tentativas atrás de uma CDN</h2><div class="ah-prose"><p>Para conter ataques de senha, a API limita tentativas por endereço IP. Na segunda-feira, uma clínica inteira recebe "muitas tentativas" sem ninguém ter errado a senha.</p>
+<p>A causa: com uma CDN na frente, quem se conecta ao servidor é a CDN. Todos dividem o mesmo contador. O endereço original vem no cabeçalho <code>X-Forwarded-For</code>, que é uma lista, e <strong>qual posição ler</strong> é uma decisão de segurança.</p>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/resiliencia/01-limite-por-ip.py</p><pre class="ah-code"><code>&quot;&quot;&quot;Limite de tentativas atrás de uma CDN: qual endereço identifica o cliente?&quot;&quot;&quot;
+from collections import Counter
+
+LIMITE = 5
+# (quem é, IP que conecta no servidor, cabeçalho X-Forwarded-For recebido)
+# A CDN acrescenta o IP de quem se conectou a ela no FIM da lista.
+trafego = [(&quot;pessoa %d&quot; % i, &quot;cdn-1&quot;, f&quot;200.0.0.{i}&quot;) for i in range(1, 9)]
+trafego += [(&quot;atacante&quot;, &quot;cdn-1&quot;, f&quot;10.0.0.{i}, 66.6.6.6&quot;) for i in range(1, 13)]   # inventa o começo
+
+estrategias = {
+    &quot;IP da conexão&quot;: lambda peer, xff: peer,
+    &quot;primeiro do X-Forwarded-For&quot;: lambda peer, xff: xff.split(&quot;,&quot;)[0].strip(),
+    &quot;último do X-Forwarded-For&quot;: lambda peer, xff: xff.split(&quot;,&quot;)[-1].strip(),
+}
+for nome, chave in estrategias.items():
+    contagem, bloqueios = Counter(), Counter()
+    for quem, peer, xff in trafego:
+        k = chave(peer, xff)
+        contagem[k] += 1
+        if contagem[k] &gt; LIMITE:
+            bloqueios[&quot;atacante&quot; if quem == &quot;atacante&quot; else &quot;pessoas&quot;] += 1
+    print(f&quot;{nome:&lt;29} pessoas barradas: {bloqueios[&#x27;pessoas&#x27;]}/8   tentativas do atacante barradas: {bloqueios[&#x27;atacante&#x27;]}/12&quot;)</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>IP da conexão                 pessoas barradas: 3/8   tentativas do atacante barradas: 12/12
+primeiro do X-Forwarded-For   pessoas barradas: 0/8   tentativas do atacante barradas: 0/12
+último do X-Forwarded-For     pessoas barradas: 0/8   tentativas do atacante barradas: 7/12</code></pre></div>
+<ul><li><strong>IP da conexão</strong>: barra pessoas legítimas, porque todas parecem ser a CDN.</li><li><strong>Primeiro da lista</strong>: o começo é escrito por quem envia. O atacante inventa um valor por tentativa e nunca é barrado.</li><li><strong>Último da lista</strong>: é o trecho acrescentado pelo intermediário em que você confia. Com <strong>um</strong> intermediário, é a escolha correta.</li></ul>
+<div class="ah-callout ah-callout-warn mt-5"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>A resposta certa muda com a topologia</strong> Se amanhã um balanceador entrar entre a CDN e a API, o último valor passa a ser o da CDN, e o defeito volta sem nenhuma mudança no código. Configure explicitamente quantos intermediários são confiáveis e bloqueie o acesso direto ao servidor. Sem esse bloqueio, basta contornar a CDN para forjar o cabeçalho.</div></div>
+<p>Duas observações completam o desenho. Muitas pessoas podem sair pelo <strong>mesmo</strong> IP, como em uma clínica ou universidade; por isso o limite por IP deve ser folgado, e o limite por <strong>conta</strong>, rígido. E um contador na memória vale por máquina: com quatro máquinas, cinco tentativas viram vinte.</p>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-10-02</span>O teste automatizado do limite por IP passava, mas o defeito continuou em produção. Qual é a explicação mais provável?</p><button class="ah-quiz-opt">O teste usava outra linguagem.</button><button class="ah-quiz-opt">O teste simulava uma topologia, como um proxy local com IP privado, diferente da real, em que o intermediário é uma CDN com IP público.</button><button class="ah-quiz-opt">Testes não funcionam para segurança.</button><button class="ah-quiz-opt">O limite era alto demais.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Um arquivo de configuração sem uso no repositório pode induzir a essa premissa. Confirme a topologia pelo que está publicado.</p></div></div></section>
+<section id="3-cache-rapido-e-as-vezes-errado" data-toc="3. Cache: rápido, e às vezes errado" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-bolt text-emerald-400 mr-2"></i>3. Cache: rápido, e às vezes errado</h2><div class="ah-prose"><p>O cache troca frescor por velocidade. Antes de escolher a ferramenta, responda a quatro perguntas:</p>
+<ol><li><strong>Quem compartilha este valor?</strong> Se depende do cliente, o cliente entra na chave.</li><li><strong>Quanto tempo pode ficar velho?</strong> Permissão revogada tolera segundos; nome da clínica, horas.</li><li><strong>Quem o invalida?</strong> Toda gravação que muda o dado precisa apagar a chave. Se duas telas alteram o mesmo registro, as duas invalidam.</li><li><strong>O que acontece quando ele some?</strong> Se mil requisições recalculam juntas, há uma avalanche. Deixe uma recalcular e as outras esperarem, ou varie os prazos.</li></ol>
+<div class="ah-stepper mt-4"><pre class="ah-code ah-stepper-code"><code>chave = f&quot;config:{clinica_id}&quot;
+valor = cache.get(chave)
+if valor is None:
+    valor = banco.le_config(clinica_id)
+    cache.set(chave, valor, ttl=90)
+return valor</code></pre><script type="application/json" class="ah-steps">[{"linha": 0, "titulo": "A chave", "texto": "Sem <code>clinica_id<\/code>, a configuração da primeira clínica seria servida a todas. É um vazamento de dados, e não um detalhe de desempenho."}, {"linha": 1, "titulo": "A leitura", "texto": "Um acerto evita a ida ao banco. Meça a taxa de acerto: abaixo de certo ponto, o cache só acrescenta complexidade."}, {"linha": 2, "titulo": "A falta", "texto": "Na falta simultânea de muitas requisições, proteja o recálculo."}, {"linha": 4, "titulo": "O prazo", "texto": "O TTL é a rede de segurança para a invalidação esquecida."}, {"linha": 5, "titulo": "O valor devolvido", "texto": "Em memória, o objeto é compartilhado. Se alguém o modificar, altera o cache de todos. Devolva cópia ou objeto imutável."}]</script></div>
+<p>Para telas que perguntam "mudou algo?" a cada poucos segundos, <code>ETag</code> ajuda: o servidor responde <code>304</code> sem corpo quando nada mudou. A economia é de <strong>tráfego</strong>. O servidor ainda precisa calcular a etiqueta, então a consulta ao banco pode continuar igual.</p>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-10-03</span>Com uma única máquina e poucos dados, qual é o argumento mais fraco para adotar um cache distribuído?</p><button class="ah-quiz-opt">Uma segunda máquina entrará no mês que vem.</button><button class="ah-quiz-opt">"É mais rápido que o cache em memória."</button><button class="ah-quiz-opt">O cache precisa sobreviver a reinícios.</button><button class="ah-quiz-opt">O limite de tentativas precisará ser compartilhado.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O cache em memória não atravessa a rede e costuma ser mais rápido. O distribuído se justifica por compartilhamento e sobrevivência.</p></div></div></section>
+<section id="4-quando-a-internet-cai-na-recepcao" data-toc="4. Quando a internet cai na recepção" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-wifi text-emerald-400 mr-2"></i>4. Quando a internet cai na recepção</h2><div class="ah-prose"><p>A recepção precisa registrar chegadas mesmo sem rede. A ideia parece simples: guardar as ações no aparelho e reenviar. Os detalhes decidem se ela é segura.</p>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/resiliencia/03-fila-offline.py</p><pre class="ah-code"><code>&quot;&quot;&quot;Fila offline no aparelho: três reenvios e o que cada resposta significa.&quot;&quot;&quot;
+
+class Servidor:
+    &quot;&quot;&quot;1ª resposta é a página de erro da CDN, 2ª se perde depois de gravar, 3ª chega.&quot;&quot;&quot;
+    def __init__(self):
+        self.efeitos, self.chaves, self.chamada = [], {}, 0
+
+    def recebe(self, chave, acao):
+        self.chamada += 1
+        if self.chamada == 1:
+            return 200, &quot;text/html&quot;, &quot;&lt;html&gt;app&lt;/html&gt;&quot;      # a API nem foi alcançada
+        if chave is None or chave not in self.chaves:
+            self.efeitos.append(acao)
+            if chave:
+                self.chaves[chave] = len(self.efeitos)
+        if self.chamada == 2:
+            raise TimeoutError                                # gravou, mas a resposta se perdeu
+        return 200, &quot;application/json&quot;, &#x27;{&quot;ok&quot;: true}&#x27;
+
+def reenvia(usa_chave, confere_tipo):
+    srv = Servidor()
+    for tentativa in range(1, 4):
+        try:
+            status, tipo, _ = srv.recebe(&quot;chk-17&quot; if usa_chave else None, &quot;check-in Ana&quot;)
+        except TimeoutError:
+            continue
+        if status == 200 and (tipo == &quot;application/json&quot; or not confere_tipo):
+            return srv.efeitos, tentativa, tipo
+    return srv.efeitos, None, None
+
+for rotulo, chave, tipo in ((&quot;ingênua&quot;, False, False), (&quot;confere o tipo&quot;, False, True), (&quot;confere e usa chave&quot;, True, True)):
+    efeitos, tentativa, recebido = reenvia(chave, tipo)
+    print(f&quot;{rotulo:&lt;20} encerrou na tentativa {tentativa} com {recebido:&lt;16} efeitos gravados={len(efeitos)}&quot;)</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>ingênua              encerrou na tentativa 1 com text/html        efeitos gravados=0
+confere o tipo       encerrou na tentativa 3 com application/json efeitos gravados=2
+confere e usa chave  encerrou na tentativa 3 com application/json efeitos gravados=1</code></pre></div>
+<ul><li><strong>Ingênua</strong>: a CDN respondeu <code>200</code> com a página de erro do aplicativo. A fila entendeu "enviado" e apagou a ação. Nada foi gravado, e ninguém ficou sabendo.</li><li><strong>Confere o tipo</strong>: não se engana com o HTML, mas repete um envio que já havia funcionado e grava duas vezes.</li><li><strong>Confere e usa chave</strong>: uma ação, um efeito.</li></ul>
+<h3 class="ah-h3 mt-6">4.1 Nem tudo pode ir para a fila</h3>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>Ação</th><th>Pode aguardar offline?</th><th>Motivo</th></tr></thead><tbody><tr><td>Registrar chegada</td><td>Sim</td><td>É um fato que já aconteceu; guarde o horário real</td></tr><tr><td>Marcar horário</td><td>Não</td><td>Depende de disponibilidade que só o servidor conhece</td></tr><tr><td>Botão de emergência</td><td><strong>Nunca</strong></td><td>Dizer "enviado" sem ter enviado põe alguém em risco; mostre o telefone</td></tr><tr><td>Cobrança</td><td>Com muita cautela</td><td>Só com chave de idempotência e situação visível</td></tr></tbody></table></div>
+<p>Use uma <strong>lista de permitidos</strong>. Se a fila aceitar tudo por padrão, cada função nova entra nela sem que ninguém decida.</p>
+<h3 class="ah-h3 mt-6">4.2 "Estou online?"</h3>
+<p>A propriedade <code>navigator.onLine</code> indica se há conexão com alguma rede, e não se o <strong>seu servidor</strong> responde. Modele ao menos quatro situações: online, lento, sem rede e servidor fora. Para distingui-las, faça uma chamada leve de verificação, só quando houver suspeita, com intervalos crescentes e aleatórios. Sem isso, a volta do servidor é recebida por todos os aparelhos ao mesmo tempo.</p>
+<div class="ah-callout ah-callout-info mt-5"><i class="fa-solid fa-circle-info"></i><div><strong>Para ir além</strong> Kleppmann et al. (2019) propõem o software <em>local-first</em>, em que o aparelho tem a cópia principal, e a nuvem sincroniza. É um caminho poderoso para documentos pessoais e difícil para recursos disputados, como horários.</div></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="2"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-10-04</span>O que o aplicativo deve mostrar depois de guardar uma chegada sem internet?</p><button class="ah-quiz-opt">"Chegada registrada com sucesso."</button><button class="ah-quiz-opt">Nada, para não preocupar.</button><button class="ah-quiz-opt">"Guardada neste aparelho. Será enviada quando a conexão voltar", com a lista de pendências visível.</button><button class="ah-quiz-opt">"Erro desconhecido."</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">A interface precisa dizer a verdade sobre onde o dado está. Se o aparelho quebrar, a pessoa sabe o que ainda não chegou ao servidor.</p></div></div></section>
+<section id="5-o-efeito-colateral-que-derruba-a-operacao-principal" data-toc="5. O efeito colateral que derruba a operação principal" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-link-slash text-emerald-400 mr-2"></i>5. O efeito colateral que derruba a operação principal</h2><div class="ah-prose"><p>Registrar uma chegada também avisa o médico, atualiza o painel e grava estatísticas. Se qualquer uma falhar, a chegada deve falhar? Quase sempre não.</p>
+<div class="ah-diagram ah-card p-4 mt-4 overflow-x-auto"><div class="mermaid">
+flowchart LR
+    A["Registrar chegada"] --&gt; T["Transação confirmada"]
+    T --&gt; E{{"Evento: ChegadaRegistrada"}}
+    E --&gt; N["Avisar o médico"]
+    E --&gt; P["Atualizar painel"]
+    E --&gt; S["Estatísticas"]
+    N -. falhou .-&gt; R["Tarefa de conferência&lt;br/&gt;reenvia o que faltou"]
+</div></div>
+<ol><li>Efeitos secundários rodam <strong>depois</strong> da confirmação e isolados entre si.</li><li>Uma tarefa periódica procura chegadas sem aviso e reenvia (conciliação).</li><li>O reenvio precisa reconhecer o que já foi feito: um índice único por chegada e tipo de aviso.</li></ol>
+<p>A conciliação vale muito: ela corrige inclusive as falhas que você não previu.</p></div></section>
+<section id="6-exercicios" data-toc="6. Exercícios" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>6. Exercícios</h2><div class="ah-prose"><div class="ah-card p-5 mt-4"><p class="text-sm text-white font-semibold mb-2"><span class="ah-badge ah-badge-slate mr-2">CP-10-E1</span>Exercício · dificuldade 2/3</p><div class="ah-prose"><p>Uma API chama três serviços em sequência, cada um com tempo limite de 10 s e três tentativas. Quanto tempo o usuário pode esperar no pior caso? Proponha um limite melhor.</p></div><details class="mt-3"><summary class="cursor-pointer text-sm text-emerald-300 font-semibold">Ver gabarito</summary><div class="ah-prose mt-3"><p>No pior caso, 3 serviços × 3 tentativas × 10 s = 90 s, sem contar os intervalos. Defina um orçamento total, por exemplo 3 s para a requisição inteira, e distribua: tempo limite perto do percentil 99 de cada serviço, no máximo uma repetição e somente onde a operação é idempotente. O que não for essencial sai da requisição. Se um serviço falhar seguidamente, um disjuntor evita novas esperas.</p></div></details></div>
+<div class="ah-card p-5 mt-4"><p class="text-sm text-white font-semibold mb-2"><span class="ah-badge ah-badge-slate mr-2">CP-10-E2</span>Exercício · dificuldade 3/3</p><div class="ah-prose"><p>Desenhe a tabela de falhas do sistema da aula 9: para banco, e-mail, CDN, OCR e internet da recepção, escreva o que o usuário vê, o que continua funcionando e como a equipe fica sabendo.</p></div><details class="mt-3"><summary class="cursor-pointer text-sm text-emerald-300 font-semibold">Ver gabarito</summary><div class="ah-prose mt-3"><p>Exemplo de linhas. Banco: a maior parte para; telas já abertas continuam com aviso; alarme de erros 5xx. E-mail: marcação normal, lembretes atrasam; alarme pela idade da tarefa mais antiga. CDN: nada abre; verificação externa de outro provedor. OCR: digitação manual; alarme pela taxa de falhas. Internet da recepção: chegadas vão para a fila local; o servidor não percebe, então o próprio aparelho mostra o aviso. A coluna mais difícil, e mais importante, é a última.</p></div></details></div></div></section>
+<section id="7-no-mercado-de-trabalho" data-toc="7. No mercado de trabalho" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-briefcase text-emerald-400 mr-2"></i>7. No mercado de trabalho</h2><div class="ah-prose"><p>Empresas testam essas respostas de propósito: a Netflix popularizou a engenharia do caos, e várias equipes fazem ensaios de queda (<em>game days</em>). Um exercício barato para o seu projeto é desligar o banco por um minuto e observar telas, logs e recuperação.</p>
+<p><strong>Para pesquisar:</strong> <em>circuit breaker</em>, <em>bulkhead</em>, <em>backpressure</em>, <em>load shedding</em>, <em>cache stampede</em>, <em>local-first</em>, <em>chaos engineering</em>.</p></div></section>
+<section id="resumo-da-aula" data-toc="Resumo da aula" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-square-check text-emerald-400 mr-2"></i>Resumo da aula</h2><div class="ah-prose"><ul><li>Dependência lenta derruba mais que dependência morta; imponha tempo limite.</li><li>Toda fila precisa de limite, contagem de recusas e destino durável para o que não pode sumir.</li><li>A posição confiável do <code>X-Forwarded-For</code> depende da topologia.</li><li>A chave do cache carrega o cliente.</li><li>Offline exige lista de permitidos, chave de idempotência e interface honesta.</li></ul></div></section>
+<section id="referencias" data-toc="Referências" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-emerald-400 mr-2"></i>Referências</h2><div class="ah-prose"><p><strong>Acadêmicas e livros</strong></p>
+<ul><li>DEAN, J.; BARROSO, L. A. The tail at scale. <em>Communications of the ACM</em>, v. 56, n. 2, p. 74–80, 2013.</li><li>KLEPPMANN, M. et al. Local-first software: you own your data, in spite of the cloud. In: <em>ACM Onward!</em>, 2019. <a href="https://www.inkandswitch.com/essay/local-first/" target="_blank" rel="noopener" class="text-sky-400 hover:underline">Versão on-line</a></li><li>NYGARD, M. T. <em>Release It!</em> 2. ed. Raleigh: Pragmatic Bookshelf, 2018.</li><li>WALDO, J. et al. <em>A note on distributed computing</em>. Sun Microsystems Laboratories, SMLI TR-94-29, 1994.</li></ul>
+<p><strong>Prática e mercado</strong></p>
+<ul><li>AWS. <em>Timeouts, retries and backoff with jitter</em>. <a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/" target="_blank" rel="noopener" class="text-sky-400 hover:underline">Amazon Builders' Library</a></li><li>AWS. <em>Comportamento de requisições do CloudFront para origens próprias</em>. <a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/RequestAndResponseBehaviorCustomOrigin.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">docs.aws.amazon.com</a></li><li>MDN. <em>X-Forwarded-For</em>. <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Forwarded-For" target="_blank" rel="noopener" class="text-sky-400 hover:underline">developer.mozilla.org</a></li><li>MDN. <em>ETag</em>. <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/ETag" target="_blank" rel="noopener" class="text-sky-400 hover:underline">developer.mozilla.org</a></li><li>MDN. <em>Navigator.onLine</em>. <a href="https://developer.mozilla.org/en-US/docs/Web/API/Navigator/onLine" target="_blank" rel="noopener" class="text-sky-400 hover:underline">developer.mozilla.org</a></li></ul></div></section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+</body>
+</html>

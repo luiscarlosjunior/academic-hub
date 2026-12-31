@@ -194,6 +194,9 @@ D) O teste está correto e a falha deve ser ignorada.
 X: Padrões temporais são pistas fortes de dependência de tempo. A hipótese deve ser testada controlando o relógio e o estado inicial do teste.
 :::
 
+> [!tip] Caso prático: a ordem dos testes
+> Um teste passa sozinho e falha na suíte porque outro deixou dados para trás. A [Aula 14](14-investigacao-de-bugs.html#5-casos-de-teste) reproduz esse defeito em um programa curto e mostra como isolá-lo.
+
 ## 7. Mercado de trabalho {fa-briefcase}
 
 Na indústria, testes são organizados em camadas, executadas em pipeline (Aula 12). Frameworks como JUnit (Java), pytest e unittest (Python) e Jest (JavaScript) são padrão de fato. A certificação ISTQB (International Software Testing Qualifications Board) é a referência mais difundida de vocabulário e técnicas de teste no mercado, e o seu programa de fundamentos cobre as técnicas desta aula. Empresas de software com ciclos de entrega curtos publicam práticas de teste em seus blogs de engenharia, e o tema da confiabilidade de testes automatizados é um dos mais discutidos na comunidade. Para o estudante, a competência valorizada é a capacidade de escolher casos de borda com justificativa, e não apenas de escrever asserções.

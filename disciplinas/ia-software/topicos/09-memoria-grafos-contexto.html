@@ -1,0 +1,670 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Memória de IA, grafos e contexto · Engenharia de Software com IA</title>
+<link rel="stylesheet" href="../../../assets/css/ia-software.css">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --bg:#F4F6F4; --surface:#FFFFFF; --sunk:#E8ECE9; --line:#D3DAD6;
+  --fg:#15211D; --muted:#56635E;
+  --accent:#0E6B58; --accent-soft:#D7EBE5;
+  --amber:#9A5B00; --amber-soft:#F6E7CF;
+  --red:#A52A21; --red-soft:#F5DEDB;
+  --blue:#2B5C9E; --blue-soft:#DCE6F4;
+  --display:"Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --body:"IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0F1513; --surface:#161E1B; --sunk:#1C2622; --line:#2B3833;
+  --fg:#E2E9E5; --muted:#9AA8A2;
+  --accent:#4DC2A5; --accent-soft:#183A31;
+  --amber:#F0B354; --amber-soft:#3A2B12;
+  --red:#F0857A; --red-soft:#3D1F1B;
+  --blue:#86B0EA; --blue-soft:#1C2B40; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0F1513; --surface:#161E1B; --sunk:#1C2622; --line:#2B3833;
+  --fg:#E2E9E5; --muted:#9AA8A2;
+  --accent:#4DC2A5; --accent-soft:#183A31;
+  --amber:#F0B354; --amber-soft:#3A2B12;
+  --red:#F0857A; --red-soft:#3D1F1B;
+  --blue:#86B0EA; --blue-soft:#1C2B40; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16.5px;line-height:1.62;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px))}
+a{color:var(--accent);text-underline-offset:2px}
+a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+h1,h2,h3,h4{font-family:var(--display);line-height:1.15;text-wrap:balance;margin:0}
+h2{font-size:clamp(1.6rem,3.2vw,2.1rem);font-weight:800;letter-spacing:-.01em}
+h3{font-size:1.22rem;font-weight:700;margin-top:1.8rem}
+h4{font-size:1.02rem;font-weight:700}
+p{margin:.7rem 0}
+ul,ol{padding-left:1.25rem;margin:.6rem 0}
+li{margin:.3rem 0}
+strong{font-weight:600}
+code,.mono{font-family:var(--mono);font-size:.88em}
+
+.shell{max-width:1220px;margin:0 auto;display:grid;grid-template-columns:250px minmax(0,1fr);gap:48px;padding-block:28px 80px}
+@media (max-width:900px){.shell{grid-template-columns:minmax(0,1fr);gap:0}}
+
+nav.toc{position:sticky;top:calc(env(safe-area-inset-top,0px) + 20px);align-self:start;max-height:calc(100vh - 40px);overflow:auto;padding-right:6px}
+nav.toc .brand{font-family:var(--display);font-weight:800;font-size:1.05rem;margin-bottom:.2rem}
+nav.toc .brandsub{font-size:.8rem;color:var(--muted);margin-bottom:1rem}
+nav.toc ol{list-style:none;padding:0;margin:0;counter-reset:t}
+nav.toc li{margin:0}
+nav.toc a{display:flex;gap:.55rem;padding:.32rem .5rem;border-radius:6px;color:var(--muted);text-decoration:none;font-size:.89rem;line-height:1.3}
+nav.toc a::before{counter-increment:t;content:counter(t,decimal-leading-zero);font-family:var(--mono);font-size:.74rem;padding-top:.12rem;opacity:.7}
+nav.toc a:hover{background:var(--sunk);color:var(--fg)}
+nav.toc a.on{background:var(--accent-soft);color:var(--fg)}
+nav.toc a.back{display:block;font-size:.78rem;padding:0;margin-bottom:.6rem;color:var(--accent)}
+nav.toc a.back::before{content:none}
+nav.toc .grp{font-size:.7rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:1rem .5rem .3rem;font-weight:600}
+@media (max-width:900px){
+  nav.toc{position:static;max-height:none;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:14px;margin-bottom:28px}
+  nav.toc ol{columns:2;column-gap:10px}
+  nav.toc .grp{display:none}
+}
+@media (max-width:520px){nav.toc ol{columns:1}}
+
+main{min-width:0}
+section{padding-top:56px;scroll-margin-top:16px}
+section:first-child{padding-top:0}
+.read{max-width:72ch}
+.eyebrow{font-family:var(--mono);font-size:.76rem;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:.55rem;display:block}
+.lede{font-size:1.12rem;color:var(--muted);max-width:66ch}
+
+.hero{padding:6px 0 10px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.hero h1{font-size:clamp(2.1rem,5.2vw,3.45rem);font-weight:800;letter-spacing:-.025em;max-width:17ch}
+.hero h1 em{font-style:normal;color:var(--accent)}
+.hero .meta{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:.84rem;color:var(--muted);margin-top:1rem;font-family:var(--mono)}
+
+.thesis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:22px}
+@media (max-width:760px){.thesis{grid-template-columns:minmax(0,1fr)}}
+.thesis div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.thesis b{display:block;font-family:var(--display);font-size:1.06rem;margin-bottom:.3rem}
+.thesis p{margin:0;font-size:.94rem;color:var(--muted)}
+
+.call{border-left:3px solid var(--accent);background:var(--accent-soft);padding:14px 18px;border-radius:0 8px 8px 0;margin:1.2rem 0}
+.call.warn{border-color:var(--amber);background:var(--amber-soft)}
+.call.stop{border-color:var(--red);background:var(--red-soft)}
+.call.info{border-color:var(--blue);background:var(--blue-soft)}
+.call p:first-child{margin-top:0}.call p:last-child{margin-bottom:0}
+.call .lbl{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;font-weight:500;display:block;margin-bottom:.25rem}
+
+.ev{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px}
+@media (max-width:760px){.ev{grid-template-columns:minmax(0,1fr)}}
+.evc{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.evc .num{font-family:var(--display);font-weight:800;font-size:2rem;line-height:1;font-variant-numeric:tabular-nums}
+.evc .num small{font-size:.9rem;font-weight:600;color:var(--muted);margin-left:4px}
+.evc h4{font-size:.98rem}
+.evc p{margin:0;font-size:.92rem;color:var(--muted)}
+.evc .src{font-size:.78rem;font-family:var(--mono);color:var(--muted);margin-top:auto;padding-top:6px;border-top:1px dashed var(--line)}
+.tag{display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:.7rem;padding:2px 8px;border-radius:99px;letter-spacing:.03em;white-space:nowrap;align-self:flex-start}
+.tag::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.t-strong{background:var(--accent-soft);color:var(--accent)}
+.t-mid{background:var(--blue-soft);color:var(--blue)}
+.t-weak{background:var(--amber-soft);color:var(--amber)}
+.t-risk{background:var(--red-soft);color:var(--red)}
+
+.tw{overflow-x:auto;margin:1rem 0;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:.9rem;min-width:640px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-family:var(--mono);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:500;background:var(--sunk)}
+tr:last-child td{border-bottom:0}
+td b{font-weight:600}
+
+.say{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:1rem 0}
+@media (max-width:760px){.say{grid-template-columns:minmax(0,1fr)}}
+.say div{border-radius:10px;padding:14px 16px;border:1px solid var(--line);background:var(--surface)}
+.say .do{border-top:3px solid var(--accent)}
+.say .dont{border-top:3px solid var(--red)}
+.say h5{margin:0 0 .4rem;font-family:var(--mono);font-size:.72rem;letter-spacing:.07em;text-transform:uppercase;font-weight:500}
+.say .do h5{color:var(--accent)} .say .dont h5{color:var(--red)}
+.say ul{margin:0;padding-left:1.1rem;font-size:.93rem}
+
+.btn{font:inherit;font-size:.82rem;border:1px solid var(--line);background:var(--sunk);color:var(--fg);padding:5px 10px;border-radius:99px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.prog{font-family:var(--mono);font-size:.82rem;color:var(--muted)}
+
+.gloss{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;margin-top:10px}
+@media (max-width:760px){.gloss{grid-template-columns:minmax(0,1fr)}}
+.gloss div{padding:10px 0;border-bottom:1px solid var(--line)}
+.gloss dt{font-family:var(--display);font-weight:700}
+.gloss dd{margin:.15rem 0 0;font-size:.92rem;color:var(--muted)}
+
+.norms{counter-reset:n;list-style:none;padding:0;margin:1rem 0;display:grid;gap:8px}
+.norms li{counter-increment:n;display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:0}
+.norms li::before{content:counter(n);font-family:var(--display);font-weight:800;font-size:1.3rem;color:var(--accent);line-height:1.2}
+.norms b{font-weight:600}
+.norms span{display:block;font-size:.88rem;color:var(--muted)}
+
+.quiz{display:grid;gap:12px;margin-top:14px}
+.q{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 18px}
+.q h4{font-size:1rem;margin-bottom:.6rem}
+.q .opts{display:grid;gap:6px}
+.q button{font:inherit;font-size:.92rem;text-align:left;border:1px solid var(--line);background:var(--sunk);color:var(--fg);padding:8px 12px;border-radius:8px;cursor:pointer}
+.q button:hover:not(:disabled){border-color:var(--accent)}
+.q button:disabled{cursor:default}
+.q button.ok{background:var(--accent-soft);border-color:var(--accent)}
+.q button.bad{background:var(--red-soft);border-color:var(--red)}
+.q .fb{font-size:.9rem;color:var(--muted);margin:.6rem 0 0}
+.act{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:12px 0}
+.act .d{font-family:var(--mono);font-size:.72rem;letter-spacing:.07em;text-transform:uppercase;color:var(--accent);display:block;margin-bottom:.2rem}
+.act p{margin:.4rem 0 0;font-size:.94rem}
+
+.explica{border:1px solid var(--line);border-left:3px solid var(--blue);background:var(--surface);border-radius:0 10px 10px 0;padding:14px 18px;margin:1.2rem 0}
+.explica .lbl,.fixar .lbl{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;display:block;margin-bottom:.3rem}
+.explica .lbl{color:var(--blue)}
+.explica p{margin:.45rem 0}.explica p:last-child{margin-bottom:0}
+.fixar{border-top:2px solid var(--accent);padding-top:10px;margin:1.8rem 0 .4rem}
+.fixar .lbl{color:var(--accent)}
+.fixar ul{margin:.3rem 0;font-size:.96rem}
+
+.fig{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;margin:1rem 0;overflow-x:auto}
+.fig svg{width:100%;height:auto;display:block;min-width:560px}
+.fig figcaption{font-size:.84rem;color:var(--muted);margin-top:8px}
+
+/* lab interativo de impacto + tokens */
+.lab-svg{width:100%;height:auto;display:block;background:var(--sunk);border-radius:10px;margin-top:10px}
+.lab-node rect{fill:var(--surface);stroke:var(--line);stroke-width:1.6;transition:all .28s}
+.lab-node text{fill:var(--fg);font-family:var(--mono);font-size:11.5px;font-weight:500}
+.lab-node .sub{fill:var(--muted);font-size:9.5px;font-weight:400}
+.lab-node.src rect{stroke:var(--accent);stroke-width:2.6;fill:var(--accent-soft)}
+.lab-node.hit rect{stroke:var(--blue);stroke-width:2.4;fill:var(--blue-soft)}
+.lab-node.leak rect{stroke:var(--red);stroke-width:2.4;fill:var(--red-soft)}
+.lab-node.dim{opacity:.28}
+.lab-edge{fill:none;stroke:var(--muted);stroke-width:1.6;opacity:.45;transition:all .28s}
+.lab-edge.hit{stroke:var(--blue);stroke-width:2.4;opacity:1}
+.lab-edge.leak{stroke:var(--red);stroke-width:2.4;stroke-dasharray:5 3;opacity:1}
+.lab-edge.blk{stroke:var(--amber);stroke-width:2;stroke-dasharray:3 4;opacity:.9}
+.lab-elbl{fill:var(--muted);font-family:var(--mono);font-size:9.5px}
+
+.badge-st{display:inline-block;font-family:var(--mono);font-size:.72rem;padding:2px 8px;border-radius:99px;border:1px dashed var(--amber);color:var(--amber);background:var(--amber-soft)}
+.badge-st.unpub{border-color:var(--blue);color:var(--blue);background:var(--blue-soft)}
+.badge-st.leg{border-color:var(--muted);color:var(--muted);background:var(--sunk)}
+
+.nextl{display:block;margin-top:.6rem;font-weight:600}
+footer{margin-top:60px;padding-top:18px;border-top:1px solid var(--line);font-size:.84rem;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+html{scroll-behavior:smooth}
+pre{background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow-x:auto;font-family:var(--mono);font-size:.8rem;line-height:1.5;margin:.8rem 0}
+pre code{font-size:inherit}
+.refs{list-style:none;padding:0;font-size:.88rem}
+.refs li{padding-left:1.4rem;text-indent:-1.4rem;margin:.45rem 0}
+.refs a{word-break:break-all}
+</style>
+
+<div class="shell">
+<nav class="toc" aria-label="Índice">
+  <a class="back" href="../index.html">← Engenharia de Software com IA</a>
+  <div class="brand">Parte 9 · Memória e Grafos</div>
+  <div class="brandsub">Fonte única de verdade em 3 camadas e engenharia de contexto</div>
+  <ol>
+    <li class="grp">Entender</li>
+    <li><a href="#problema">O problema do contexto</a></li>
+    <li><a href="#camadas">SSOT e 3 camadas</a></li>
+    <li class="grp">Algoritmos</li>
+    <li><a href="#indexacao">Indexação e RouteTrie</a></li>
+    <li><a href="#busca">FTS5, BM25 e BFS</a></li>
+    <li><a href="#compactacao">String interning</a></li>
+    <li class="grp">Visualizar &amp; Publicar</li>
+    <li><a href="#visualizacao">ELKjs × Force-Directed</a></li>
+    <li><a href="#nuvem">CloudFront, KVS e Skills</a></li>
+    <li><a href="#praticas">Quando usar no dia a dia</a></li>
+    <li class="grp">Praticar</li>
+    <li><a href="#atividades">Experimente você mesmo</a></li>
+    <li><a href="#revisao">Testes de entendimento</a></li>
+    <li><a href="#sintese">Síntese</a></li>
+    <li><a href="#referencias">Referências</a></li>
+  </ol>
+</nav>
+
+<main>
+<section id="resumo">
+  <div class="hero">
+    <span class="eyebrow">Parte 9 · Engenharia de Contexto &amp; Arquitetura</span>
+    <h1>Memória de IA: <em>grafos</em> vencem prompts gigantes</h1>
+    <p class="lede">Na Parte 8 vimos que o rendimento de um agente depende tanto da engenharia ao redor quanto do modelo. Esta parte resolve o maior gargalo prático de sistemas reais com vários repositórios: como dar à IA uma visão precisa, rápida e barata de toda a arquitetura sem entupir a janela de contexto — e como visualizar e compartilhar esse mapa com segurança.</p>
+    <div class="meta"><span>Leitura: cerca de 1h30</span><span>3 camadas progressivas</span><span>3 laboratórios interativos</span><span>6 exercícios · 8 perguntas</span></div>
+  </div>
+  <div class="thesis">
+    <div><b>Menos texto, mais estrutura</b><p>Grafos determinísticos extraídos do código real custam zero de LLM e evitam <em>context rot</em> e alucinação de relações.</p></div>
+    <div><b>Fonte única de verdade</b><p>Um único <code>graph.json</code> gera o índice da IA, o banco SQLite FTS5, o Vault Obsidian e o diagrama vetorial humano.</p></div>
+    <div><b>Engenharia em volta do mapa</b><p>Algoritmos certos (<code>RouteTrie</code>, BM25, BFS anti-leak, <code>ELKjs</code>) e autenticação na borda transformam protótipo em ferramenta de equipe.</p></div>
+  </div>
+</section>
+
+<section id="problema">
+  <div class="read">
+    <span class="eyebrow">O problema</span>
+    <h2>Por que “colocar tudo no prompt” falha</h2>
+    <p class="lede">A intuição inicial é tentadora: se o modelo aceita centenas de milhares de tokens, basta despejar o projeto inteiro. Na prática, quatro fenômenos derrubam a precisão.</p>
+    <dl class="gloss">
+      <div><dt>Context rot (apodrecimento de contexto)</dt><dd>Mais linhas irrelevantes reduzem a precisão do raciocínio mesmo bem antes de estourar o limite técnico da janela.</dd></div>
+      <div><dt>Lost in the middle</dt><dd>Liu et al. (2024) mostraram que modelos recuperam fatos muito melhor no início e no fim do prompt do que enterrados no meio.</dd></div>
+      <div><dt>Obedience trap (armadilha da obediência)</dt><dd>Agentes tendem a obedecer literalmente listas longas de instruções de contexto e saem lendo arquivos demais, gastando mais tokens sem ganhar acerto.</dd></div>
+      <div><dt>Documentation drift (deriva)</dt><dd>Diagramas desenhados à mão envelhecem no primeiro pull request e passam a ensinar a IA a alucinar com confiança.</dd></div>
+    </dl>
+
+    <h3>Contexto gigante × Vector RAG × Grafo determinístico</h3>
+    <p>O cenário desta aula usa uma plataforma fictícia multi-repositório de agenda para clínicas — a <strong>ClínicaHub</strong> (<code>clinica-web</code>, <code>clinica-api</code>, <code>clinica-workers</code>, <code>clinica-gateway</code>, <code>clinica-db</code> e <code>clinica-ci</code>). Compare as três formas de dar memória a um agente sobre esse sistema:</p>
+  </div>
+  <div class="tw">
+    <table>
+      <thead><tr><th>Critério</th><th>Prompt gigante</th><th>Vector RAG (embeddings)</th><th>Grafo determinístico</th></tr></thead>
+      <tbody>
+        <tr><td><b>Como encontra dados</b></td><td>Força bruta no texto</td><td>Similaridade semântica de <em>chunks</em></td><td>Parsing exato de rotas, manifestos, SQL, IaC e docs</td></tr>
+        <tr><td><b>Relações (quem chama quem)</b></td><td>Fraco com muitos arquivos</td><td>Fraco (quebra vínculos entre arquivos)</td><td><b>Forte</b> (arestas tipadas e direcionadas)</td></tr>
+        <tr><td><b>Custo para indexar</b></td><td>Zero, mas caro em toda pergunta</td><td>Embeddings + banco vetorial</td><td><b>Zero LLM</b> (biblioteca padrão em segundos)</td></tr>
+        <tr><td><b>Custo por consulta da IA</b></td><td>10k–100k+ tokens</td><td>1k–5k tokens</td><td><b>200–1.300 tokens</b></td></tr>
+        <tr><td><b>Detectar desatualização</b></td><td>Não detecta</td><td>Requer reindexação opaca</td><td><b>Imediato</b> (compara hash do Git)</td></tr>
+        <tr><td><b>Quando não usar</b></td><td>Projetos médios ou grandes</td><td>Consultas estruturais/impacto</td><td>Busca semântica pura em PDFs jurídicos ou contratos</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="ias" data-ias="classify">
+    <div class="ias-hd"><b>Qual estratégia usar em cada cenário?</b><span class="tag">Interativo</span><small>Classifique cada necessidade entre Prompt direto, Vector RAG e Grafo determinístico.</small></div>
+    <script type="application/json">{"cats":[{"id":"direto","nome":"Prompt direto"},{"id":"rag","nome":"Vector RAG"},{"id":"grafo","nome":"Grafo determinístico"}],"itens":[{"t":"Um script utilitário de 80 linhas em um único arquivo Python precisa ser refatorado.","c":"direto","e":"Arquivo pequeno e isolado: ler o código inteiro diretamente é mais simples e sem manutenção."},{"t":"Descobrir quais endpoints, filas e tabelas quebram ao alterar o módulo de Agendamentos em 6 repositórios.","c":"grafo","e":"É um problema puramente relacional e multi-repositório: travessia BFS em grafo determinístico responde com precisão."},{"t":"Encontrar cláusulas semelhantes em 2.000 contratos PDF escaneados em linguagem natural.","c":"rag","e":"Texto livre não estruturado, sem rotas ou imports: busca semântica com embeddings é a ferramenta certa."},{"t":"Verificar se a API realmente ainda consome uma fila SQS declarada na infraestrutura como código.","c":"grafo","e":"Cruzar código e IaC de forma determinística elimina alucinação e detecta drift."},{"t":"Responder perguntas abertas de suporte sobre um manual de 800 páginas em português.","c":"rag","e":"Perguntas em linguagem natural sobre prosa longa favorecem RAG (idealmente combinado com índice textual BM25)."}]}</script>
+  </div>
+  <div class="read"><div class="fixar"><span class="lbl">Para fixar</span><ul><li>Contexto grande demais piora a atenção do modelo em vez de ajudar.</li><li>Vector RAG busca similaridade textual; grafos determinísticos capturam dependências reais de software.</li><li>Em repositórios minúsculos, não crie grafo: leia o código direto.</li></ul></div></div>
+</section>
+
+<section id="camadas">
+  <div class="read">
+    <span class="eyebrow">Arquitetura</span>
+    <h2>Fonte única de verdade e divulgação progressiva em 3 camadas</h2>
+    <p class="lede">Em vez de manter um diagrama manual para pessoas e outro resumo para a IA, um único pipeline lê os repositórios em modo somente leitura e gera <code>out/graph.json</code>. Dele nascem três camadas que só são abertas conforme a necessidade.</p>
+    <p>Esse princípio se chama <strong>divulgação progressiva</strong> (<em>progressive disclosure</em>): a IA começa pagando pouco para saber <em>onde olhar</em>, aprofunda com uma consulta cirúrgica e só então abre o código-fonte exato.</p>
+  </div>
+  <div class="ias ias-show" data-ias="show">
+    <div class="ias-hd"><b>Pipeline ClínicaHub: do código às 3 camadas</b><span class="tag">Apresentação animada</span><small>Avance para ver como tudo deriva do mesmo <code>graph.json</code> sem custo de LLM.</small></div>
+    <div class="ias-stage">
+      <svg viewBox="0 0 820 265" role="img" aria-label="Pipeline em 3 camadas a partir de graph.json">
+        <defs><marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" style="fill:var(--accent)"/></marker></defs>
+        <g data-k="repos">
+          <rect class="box" x="18" y="88" width="160" height="88" rx="10" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.6"/>
+          <text x="98" y="114" text-anchor="middle" style="fill:var(--fg);font:700 13px var(--display)">6 Repositórios</text>
+          <text x="98" y="134" text-anchor="middle" style="fill:var(--muted);font:10.5px var(--mono)">clinica-web / api</text>
+          <text x="98" y="150" text-anchor="middle" style="fill:var(--muted);font:10.5px var(--mono)">workers / db / ci</text>
+          <text x="98" y="166" text-anchor="middle" style="fill:var(--accent);font:10px var(--mono)">somente leitura</text>
+        </g>
+        <path data-k="build" d="M180,132 L252,132" style="fill:none;stroke:var(--accent);stroke-width:2.2" marker-end="url(#arw)"/>
+        <text data-k="build" x="216" y="122" text-anchor="middle" style="fill:var(--muted);font:10px var(--mono)">build_graph.py</text>
+        <g data-k="ssot">
+          <rect class="box" x="256" y="88" width="164" height="88" rx="10" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+          <text x="338" y="116" text-anchor="middle" style="fill:var(--fg);font:700 13px var(--display)">out/graph.json</text>
+          <text x="338" y="136" text-anchor="middle" style="fill:var(--muted);font:10.5px var(--mono)">SSOT · nós, arestas</text>
+          <text x="338" y="152" text-anchor="middle" style="fill:var(--muted);font:10.5px var(--mono)">docs e hashes Git</text>
+        </g>
+        <path data-k="c0" d="M422,110 L504,48" style="fill:none;stroke:var(--accent);stroke-width:2" marker-end="url(#arw)"/>
+        <path data-k="c1" d="M422,132 L504,132" style="fill:none;stroke:var(--accent);stroke-width:2" marker-end="url(#arw)"/>
+        <path data-k="c2" d="M422,154 L504,216" style="fill:none;stroke:var(--accent);stroke-width:2" marker-end="url(#arw)"/>
+        <g data-k="c0">
+          <rect class="box" x="508" y="16" width="292" height="62" rx="10" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.6"/>
+          <text x="526" y="39" style="fill:var(--accent);font:700 11px var(--mono)">CAMADA 0 · INDEX.md</text>
+          <text x="526" y="57" style="fill:var(--fg);font:12px var(--body)">~1.300 tokens · mapa macro e commits</text>
+        </g>
+        <g data-k="c1">
+          <rect class="box" x="508" y="101" width="292" height="62" rx="10" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.6"/>
+          <text x="526" y="124" style="fill:var(--blue);font:700 11px var(--mono)">CAMADA 1 · memory.sqlite (FTS5)</text>
+          <text x="526" y="142" style="fill:var(--fg);font:12px var(--body)">200–600 tokens · find, brief, impact, path</text>
+        </g>
+        <g data-k="c2">
+          <rect class="box" x="508" y="186" width="292" height="62" rx="10" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.6"/>
+          <text x="526" y="209" style="fill:var(--amber);font:700 11px var(--mono)">CAMADA 2 · ELKjs + Vault + Código</text>
+          <text x="526" y="227" style="fill:var(--fg);font:12px var(--body)">Visão humana offline e leitura cirúrgica</text>
+        </g>
+      </svg>
+    </div>
+    <script type="application/json">{"passos":[{"t":"Repositórios em modo somente leitura","d":"O indexador nunca modifica código de produto. Usa uma lista explícita (<em>allowlist</em>) para ignorar worktrees duplicados e projetos vizinhos.","on":["repos"]},{"t":"Parser determinístico (zero LLM)","d":"Em poucos segundos, <code>build_graph.py</code> extrai rotas, serviços, tabelas, filas, eventos, IaC e cabeçalhos Markdown.","on":["repos","build","ssot"]},{"t":"Camada 0: mapa relâmpago","d":"<code>INDEX.md</code> cabe em ~1.300 tokens: a IA descobre em uma única leitura quais módulos, bancos e commits existem.","on":["ssot","c0"]},{"t":"Camada 1: consultas cirúrgicas","d":"A CLI em cima do SQLite FTS5 responde <code>find</code>, <code>brief</code>, <code>impact</code>, <code>path</code> e <code>drift</code> em milissegundos, sem servidor.","on":["ssot","c1"]},{"t":"Camada 2: visual e código real","d":"Humanos exploram o diagrama vetorial <code>ELKjs</code> e o Vault Obsidian; a IA abre apenas os arquivos-fonte apontados pelas camadas 0 e 1.","on":["ssot","c2"]}]}</script>
+  </div>
+  <div class="read"><div class="fixar"><span class="lbl">Para fixar</span><ul><li>A visão da IA e a visão humana nunca divergem porque saem do mesmo <code>graph.json</code>.</li><li>Cada camada custa só o que a pergunta exige (<em>progressive disclosure</em>).</li><li>O grafo aponta o caminho; a edição final continua lendo o código real.</li></ul></div></div>
+</section>
+
+<section id="indexacao">
+  <div class="read">
+    <span class="eyebrow">Algoritmos de extração</span>
+    <h2>Indexação determinística: poda, passe único e <code>RouteTrie</code></h2>
+    <p class="lede">Um indexador bem escrito roda em ~3 segundos sobre milhares de arquivos e funciona também como filtro de segurança contra vazamento de dados.</p>
+    <h3>1. Poda <em>in-place</em> em <code>os.walk</code></h3>
+    <p>Remover diretórios de <code>dirs[:]</code> impede o sistema operacional de sequer descer em <code>.git</code>, <code>node_modules</code>, <code>bin</code>, <code>obj</code>, <code>dist</code>, worktrees ocultos (<code>.claude/worktrees</code>), arquivos <code>.env</code>, chaves e pastas com dados reais de clientes. É ao mesmo tempo uma otimização de desempenho e um controle de privacidade.</p>
+    <h3>2. Passe único (<em>single-pass parsing</em>)</h3>
+    <p>Em vez de varrer cada arquivo de código três vezes (uma para controllers, outra para jobs e outra para eventos), lemos cada arquivo <strong>uma única vez</strong> usando regexes pré-compiladas na inicialização e resolvemos as arestas de evento em memória ao final. Para Markdown, ler apenas os primeiros ~24 KB basta para título, headings e resumo.</p>
+    <h3>3. Árvore de prefixos (<code>RouteTrie</code>) para ligar frontend → backend</h3>
+    <p>Num projeto com <code>C</code> chamadas HTTP no frontend (ex.: <code>api.get('/consultas/42/confirmar')</code>) e <code>R</code> rotas no backend (ex.: <code>/api/consultas/{id}</code>), comparar tudo contra tudo custa <code>O(C · R)</code>. Uma <strong>Trie de segmentos</strong> reduz cada lookup para <code>O(d)</code>, onde <code>d</code> é o número de segmentos da URL (tipicamente 2 a 5), aplicando <em>longest-prefix match</em> com prioridade para segmentos literais antes do wildcard <code>{param}</code>.</p>
+<pre><code>/api
+ ├── pacientes  → PacientesController
+ └── consultas
+      ├── resumo    → ConsultasResumoController   (match literal tem prioridade)
+      └── {id}      → ConsultasController         (wildcard fallback)</code></pre>
+    <h3>4. Coleta Git consolidada e <code>drift</code></h3>
+    <p>Uma única chamada <code>git log -1 --format=%h|%cs|%D</code> por repositório (em vez de três comandos separados) registra branch, data e commit curto. Depois, o comando <code>drift</code> detecta em milissegundos se o <code>HEAD</code> andou desde o último build.</p>
+    <div class="fixar"><span class="lbl">Para fixar</span><ul><li>Trate indexadores como pipelines de segurança: allowlist explícita + poda anti-PII.</li><li>Passe único e Trie de rotas cortam drasticamente I/O e tempo de CPU.</li><li>Sem verificação de <code>drift</code>, qualquer mapa vira documentação obsoleta.</li></ul></div>
+  </div>
+</section>
+
+<section id="busca">
+  <div class="read">
+    <span class="eyebrow">Busca e travessia</span>
+    <h2>SQLite FTS5/BM25, <code>impact</code> anti-vazamento e <code>path</code> em 2 estágios</h2>
+    <p class="lede">Guardar o grafo em SQLite traz duas vantagens imediatas: zero servidor para manter e busca textual de nível industrial dentro de um único arquivo.</p>
+    <h3>FTS5 + BM25 e sanitização de consultas</h3>
+    <p>O <strong>FTS5</strong> mantém um índice invertido local. O ranking <strong>BM25</strong> (Robertson e Zaragoza, 2009) combina frequência do termo com saturação (repetir 100× não vale 100×), raridade global (IDF) e normalização pelo tamanho do documento. Armadilha prática: no parser do FTS5, hífen (<code>-</code>) significa <code>NOT</code> e dois-pontos (<code>:</code>) filtra coluna — buscar <code>clinica-api</code> ou <code>aws:sqs</code> sem colocar o token entre aspas quebra a consulta.</p>
+    <h3>O bug do nó hub no BFS (<code>impact</code> anti-vazamento)</h3>
+    <p>Ao calcular o raio de impacto de um módulo em um grafo que mistura arestas de <strong>estrutura</strong> (<code>CONTAINS</code>) e de <strong>execução</strong> (<code>CALLS_HTTP</code>, eventos, banco), um BFS ingênuo sobe de <code>mod:Agendamentos</code> até <code>repo:clinica-api</code> e no salto seguinte contamina todos os módulos irmãos (<code>Financeiro</code>, <code>Prontuario</code>, <code>Auditoria</code>). A regra correta <strong>bloqueia <code>CONTAINS</code> upstream para nós do tipo <code>repo</code></strong> quando a origem não é um repositório.</p>
+    <h3>BFS em 2 estágios no <code>path</code></h3>
+    <p>Da mesma forma, procurar o menor caminho entre <code>clinica-web</code> e <code>db:clinica</code> pode devolver um atalho falso passando pelo repositório de CI/CD (<code>web ← DEPLOYS ← clinica-ci → DEPLOYS → api → db</code>). Por isso o <code>path</code> roda primeiro apenas sobre arestas de runtime/arquitetura e só aceita <code>DEPLOYS</code>/<code>CONTAINS</code> como fallback.</p>
+  </div>
+
+  <div class="ias" id="lab-impact">
+    <div class="ias-hd"><b>Laboratório: BFS ingênuo × BFS anti-vazamento + economia de tokens</b><span class="tag">Simulador</span><small>Compare o raio de impacto ao alterar <code>mod:Agendamentos</code> na ClínicaHub e veja o custo em tokens.</small></div>
+    <div class="ias-row">
+      <button type="button" class="ias-btn pri" id="lab-btn-safe" aria-pressed="true">BFS anti-vazamento (correto)</button>
+      <button type="button" class="ias-btn" id="lab-btn-naive" aria-pressed="false">BFS ingênuo (com leak)</button>
+    </div>
+    <svg class="lab-svg" viewBox="0 0 760 230" role="img" aria-label="Grafo ClínicaHub comparando BFS ingênuo e anti-vazamento">
+      <defs>
+        <marker id="lb-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" style="fill:var(--blue)"/></marker>
+        <marker id="lb-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" style="fill:var(--red)"/></marker>
+      </defs>
+      <path id="e-web-ag" class="lab-edge hit" d="M150,70 L282,70" marker-end="url(#lb-b)"/>
+      <path id="e-ag-db" class="lab-edge hit" d="M446,62 L572,48" marker-end="url(#lb-b)"/>
+      <path id="e-ag-ev" class="lab-edge hit" d="M446,84 L572,118" marker-end="url(#lb-b)"/>
+      <path id="e-ag-repo" class="lab-edge blk" d="M364,98 L364,154"/>
+      <path id="e-repo-fin" class="lab-edge" d="M282,184 L162,184"/>
+      <path id="e-repo-pro" class="lab-edge" d="M446,184 L572,184"/>
+      <text class="lab-elbl" x="216" y="61" text-anchor="middle">CALLS_HTTP</text>
+      <text class="lab-elbl" x="510" y="46" text-anchor="middle">READS_DB</text>
+      <text class="lab-elbl" x="515" y="114" text-anchor="middle">EVENT</text>
+      <text class="lab-elbl" x="372" y="130">CONTAINS</text>
+      <g id="n-web" class="lab-node hit"><rect x="20" y="42" width="130" height="54" rx="8"/><text x="85" y="66" text-anchor="middle">clinica-web</text><text class="sub" x="85" y="83" text-anchor="middle">agendaService.js</text></g>
+      <g id="n-ag" class="lab-node src"><rect x="284" y="42" width="162" height="54" rx="8"/><text x="365" y="66" text-anchor="middle">mod:Agendamentos</text><text class="sub" x="365" y="83" text-anchor="middle">origem da mudança</text></g>
+      <g id="n-db" class="lab-node hit"><rect x="574" y="20" width="160" height="52" rx="8"/><text x="654" y="43" text-anchor="middle">db:clinica</text><text class="sub" x="654" y="59" text-anchor="middle">tabela consultas</text></g>
+      <g id="n-ev" class="lab-node hit"><rect x="574" y="92" width="160" height="52" rx="8"/><text x="654" y="115" text-anchor="middle">clinica-workers</text><text class="sub" x="654" y="131" text-anchor="middle">lembretes SQS</text></g>
+      <g id="n-repo" class="lab-node dim"><rect x="284" y="156" width="162" height="54" rx="8"/><text x="365" y="180" text-anchor="middle">repo:clinica-api</text><text class="sub" x="365" y="197" text-anchor="middle">container estrutural</text></g>
+      <g id="n-fin" class="lab-node dim"><rect x="20" y="156" width="140" height="54" rx="8"/><text x="90" y="180" text-anchor="middle">mod:Financeiro</text><text class="sub" x="90" y="197" text-anchor="middle">irmão sem relação</text></g>
+      <g id="n-pro" class="lab-node dim"><rect x="574" y="156" width="160" height="54" rx="8"/><text x="654" y="180" text-anchor="middle">mod:Prontuario</text><text class="sub" x="654" y="197" text-anchor="middle">irmão sem relação</text></g>
+    </svg>
+    <p class="ias-note" id="lab-msg"></p>
+    <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)">
+      <label class="r">Arquivos no ecossistema <span id="lab-files-lbl">1.200 arquivos</span></label>
+      <input type="range" id="lab-files" min="100" max="5000" step="100" value="1200">
+      <div class="ias-kpis">
+        <div class="ias-kpi bad"><span>Prompt ingênuo (tudo)</span><b id="lab-tok-all">—</b></div>
+        <div class="ias-kpi ok"><span>3 camadas (INDEX + 2 queries)</span><b id="lab-tok-3l">—</b></div>
+        <div class="ias-kpi warn"><span>Economia estimada</span><b id="lab-tok-save">—</b></div>
+      </div>
+    </div>
+  </div>
+  <div class="read"><div class="fixar"><span class="lbl">Para fixar</span><ul><li>Em grafos híbridos, nunca misture arestas estruturais e de execução sem regras de travessia.</li><li>Sanitize entradas livres antes do parser FTS5 (<code>-</code>, <code>:</code>, <code>/</code>).</li><li>SQLite + FTS5/BM25 entrega busca excelente com zero infraestrutura extra.</li></ul></div></div>
+</section>
+
+<section id="compactacao">
+  <div class="read">
+    <span class="eyebrow">Desempenho web</span>
+    <h2>Compactação de payload: <em>string interning</em> e deduplicação</h2>
+    <p class="lede">Quando o grafo vai para o navegador, JSON ingênuo infla rápido porque repete strings de tipos, ícones, cores e duplica documentos.</p>
+    <p>Duas técnicas simples cortam cerca de <strong>66% do tamanho</strong> sem perder um único bit de informação (e sem mexer no <code>graph.json</code> legível usado por humanos e testes):</p>
+    <ul>
+      <li><strong>Deduplicação estrutural:</strong> cada documento aparece uma única vez em um vetor compacto <code>[id, repo, category, title, path, summary]</code>.</li>
+      <li><strong><em>String interning</em>:</strong> strings repetidas (<code>CALLS_HTTP</code>, chaves de ícone, cores hex) viram tabelas de dicionário; cada nó e aresta guarda apenas índices inteiros curtos (<code>[srcIdx, tgtIdx, typeIdx, label]</code>).</li>
+    </ul>
+<pre><code>// Antes (repetitivo)
+{"source":"clinica-web","target":"clinica-api","type":"CALLS_HTTP","icon":"cloudfront","color":"#8C4FFF"}
+
+// Depois (interned + tupla)
+{"edgeTypes":["CALLS_HTTP"],"iconKeys":["cloudfront"],"iconColors":["#8C4FFF"],"edges":[[0,1,0,""]]}</code></pre>
+    <div class="explica"><span class="lbl">Quando não compactar</span><p>Não compacte arquivos feitos para leitura direta (<code>INDEX.md</code>, <code>graph.json</code>, configs). Aplique <em>string interning</em> apenas na camada de transporte para o navegador (<code>graph-data.js</code>), onde hidratação <code>O(N + E)</code> em milissegundos e menor consumo de memória fazem diferença.</p></div>
+  </div>
+</section>
+
+<section id="visualizacao">
+  <div class="read">
+    <span class="eyebrow">Visualização arquitetural</span>
+    <h2>Por que abandonamos Force-Directed pelo <code>ELKjs</code> (Sugiyama)</h2>
+    <p class="lede">Nem todo algoritmo de grafo serve para arquitetura de software. A escolha certa depende da pergunta visual que você quer responder.</p>
+  </div>
+  <div class="tw">
+    <table>
+      <thead><tr><th>Geração</th><th>Algoritmo</th><th>Complexidade</th><th>Ponto forte</th><th>Limitação para arquitetura</th></tr></thead>
+      <tbody>
+        <tr><td><b>v1</b></td><td>Force-Directed ingênuo</td><td><code>O(N²)</code></td><td>Poucas linhas de código</td><td>Trava em grafos médios e vira um emaranhado</td></tr>
+        <tr><td><b>v2</b></td><td>Fruchterman-Reingold + Barnes-Hut Quadtree + Spatial Hash + LOD</td><td><code>O(N log N)</code></td><td>Rápido e ótimo para clusters orgânicos</td><td>Visual de “teia”; difícil seguir fluxo esquerda → direita</td></tr>
+        <tr><td><b>v3</b></td><td><b><code>ELKjs</code> (<code>layered</code> / Sugiyama)</b> + SVG + containers compostos</td><td>Heurística em 5 fases</td><td>Colunas lógicas, grupos claros e setas ortogonais 90°</td><td>Exige somar offsets em coordenadas intra-container</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="read">
+    <h3>As 5 fases do pipeline Sugiyama no <code>ELKjs</code></h3>
+    <ol>
+      <li><strong>Cycle breaking:</strong> inverte temporariamente arestas para transformar ciclos (A → B → A) em um DAG.</li>
+      <li><strong>Layering:</strong> posiciona nós em colunas lógicas (Cliente → API → Dados/Filas).</li>
+      <li><strong>Crossing minimization (<code>LAYER_SWEEP</code>):</strong> varreduras ida-e-volta (heurística baricêntrica) desembaraçam cruzamentos.</li>
+      <li><strong>Node placement (<code>BRANDES_KOEPF</code>):</strong> alinha cadeias de nós mantendo o diagrama compacto.</li>
+      <li><strong>Edge routing (<code>ORTHOGONAL</code>):</strong> traça linhas em ângulos retos desviando dos cards (suavizadas no SVG com curvas Bézier quadráticas <code>Q</code>).</li>
+    </ol>
+    <h3>O bug clássico de coordenadas intra-container</h3>
+    <p>Com <code>elk.hierarchyHandling: 'INCLUDE_CHILDREN'</code>, arestas que ligam dois nós dentro do <strong>mesmo container de grupo</strong> retornam pontos relativos ao canto <code>(x, y)</code> do container pai — não à raiz <code>(0, 0)</code>. Sem acumular <code>containerPos</code> e somar esse offset em cada ponto, as setas aparecem “perdidas” no canto superior esquerdo.</p>
+    <h3>Honestidade visual e prova matemática</h3>
+    <p>Além de anti-colisão AABB nos rótulos de aresta (testando posições <code>0.5</code>, <code>0.32</code> e <code>0.68</code>), recursos fora de produção plena recebem borda tracejada e etiqueta própria: <span class="badge-st">opt-in</span> <span class="badge-st unpub">não pub.</span> <span class="badge-st leg">legado</span> <span class="badge-st">planejado</span>. E em vez de confiar apenas no olho, um teste automatizado executa o <code>ELKjs</code> real no Node e garante: <strong>0 sobreposições</strong> entre cards, <strong>0 <code>NaN</code>/<code>Infinity</code></strong> e <strong>100% das arestas ancoradas a ≤ 4 px</strong> das bordas de origem e destino.</p>
+    <div class="fixar"><span class="lbl">Para fixar</span><ul><li>Use Force-Directed/Stress para explorar clusters orgânicos; use <code>ELKjs layered</code> para fluxos de arquitetura.</li><li>Sempre escreva testes geométricos automatizados quando houver layout hierárquico.</li><li>Mostre o estado real de cada componente — diagrama otimista engana o time.</li></ul></div>
+  </div>
+</section>
+
+<section id="nuvem">
+  <div class="read">
+    <span class="eyebrow">Publicação privada &amp; Skills</span>
+    <h2>Compartilhando na AWS com segurança, OIDC e baixo custo</h2>
+    <p class="lede">Hospedar um visualizador estático interno exige um cuidado fundamental: colocar uma tela de login apenas em JavaScript no navegador <strong>não protege nada</strong>, pois qualquer pessoa baixa <code>graph-data.js</code> direto pela URL.</p>
+    <div class="call stop"><span class="lbl">Regra de segurança</span><p>A autenticação precisa acontecer <strong>na borda, antes do cache e antes da leitura do bucket S3</strong>. Assim, sem credencial válida, o servidor devolve <code>401</code> e zero byte do conteúdo.</p></div>
+    <h3>Arquitetura privada na borda (S3 OAC + CloudFront Function + KeyValueStore)</h3>
+    <ul>
+      <li><strong>S3 100% privado:</strong> <code>BlockPublicAccess</code> ativado nos quatro flags; somente o CloudFront lê via <em>Origin Access Control</em> (SigV4) restrito ao <code>AWS:SourceArn</code>.</li>
+      <li><strong>Credenciais fora do Git:</strong> o KeyValueStore guarda apenas <code>user:&lt;nome&gt; → &lt;salt_128b&gt;:&lt;sha256&gt;</code>; a CloudFront Function (<code>cloudfront-js-2.0</code>) compara o hash em tempo constante (<code>safeEqual</code> com XOR acumulado) para evitar <em>timing attacks</em>.</li>
+      <li><strong>Redirect <code>302</code> obrigatório:</strong> redirecionar <code>/modulo</code> para <code>/modulo/</code> preserva a base relativa de <code>vendor/elk.bundled.js</code> e <code>graph-data.js</code> (sem a barra final, o browser pede <code>/vendor/...</code> e toma 404).</li>
+      <li><strong>Headers defensivos:</strong> <code>X-Robots-Tag: noindex, nofollow, noarchive</code>, <code>Referrer-Policy: no-referrer</code>, <code>X-Frame-Options: DENY</code> e HSTS.</li>
+      <li><strong>FinOps e CI/CD:</strong> para uso interno de equipe pequena, a solução fica abaixo de <strong>US$ 1/mês</strong>. O pipeline usa <strong>GitHub OIDC</strong> (sem chaves AWS estáticas), trava manual para deploy e <strong>exclui</strong> permissões de <code>cloudfront-keyvaluestore:*</code> da role de CI (o deploy não consegue ler nem alterar senhas).</li>
+    </ul>
+  </div>
+  <div class="ias" data-ias="seq">
+    <div class="ias-hd"><b>Sequência de autenticação na borda (CloudFront + KVS)</b><span class="tag">Diagrama animado</span><small>Veja cada passo desde o acesso sem login até a entrega segura dos arquivos estáticos.</small></div>
+    <script type="application/json">{"atores":["Navegador","CF Function (JS 2.0)","KeyValueStore","S3 Privado (OAC)"],"msgs":[{"de":0,"para":1,"txt":"GET /clinica (sem header)","d":"O pedido chega na borda antes mesmo da consulta ao cache."},{"de":1,"para":0,"txt":"401 Unauthorized + noindex","volta":true,"d":"Devolve WWW-Authenticate para o navegador pedir usuário e senha, sem vazar nenhum byte do site."},{"de":0,"para":1,"txt":"GET /clinica (Basic base64)","d":"A função bloqueia path traversal (.. e //), decodifica usuário e senha e valida o formato."},{"de":1,"para":2,"txt":"kvs.get('user:ana')","d":"Lê o par salt:sha256 diretamente da borda em menos de 1 ms."},{"de":2,"para":1,"txt":"salt_hex:sha256_hex","volta":true,"d":"Nunca há senha em texto puro nem no Git nem no KeyValueStore."},{"de":1,"para":0,"txt":"302 -> /clinica/","volta":true,"d":"Após validar o hash com safeEqual(), adiciona a barra final para preservar os scripts relativos."},{"de":1,"para":3,"txt":"OAC SigV4 GET /clinica/index.html","d":"Só agora o CloudFront lê o bucket S3 privado, usando assinatura SigV4."},{"de":3,"para":0,"txt":"200 OK + headers de segurança","volta":true,"d":"Entrega o visualizador com noindex, no-referrer, X-Frame-Options DENY e HSTS."}]}</script>
+  </div>
+  <div class="read">
+    <h3>Empacotando o aprendizado em uma Skill reutilizável</h3>
+    <p>Em vez de repetir instruções em cada novo projeto, empacote o conhecimento em uma <strong>skill global</strong> seguindo divulgação progressiva: um <code>SKILL.md</code> curto com o roteiro, uma pasta <code>references/</code> com o esquema e os contratos sob demanda, e os motores reutilizáveis (<code>query_graph.py</code>, <code>generate_ui.py</code> e <code>elk.bundled.js</code>) em <code>scripts/</code> e <code>vendor/</code>. No próximo projeto, a IA só precisa escrever o parser específico da stack.</p>
+  </div>
+</section>
+
+<section id="praticas">
+  <div class="read">
+    <span class="eyebrow">Dia a dia</span>
+    <h2>Quando usar, quando evitar e boas práticas</h2>
+    <p class="lede">Antes de construir um grafo ou publicar um portal, use esta comparação direta de lições aprendidas.</p>
+  </div>
+  <div class="say">
+    <div class="do">
+      <h5>Faça assim</h5>
+      <ul>
+        <li>Comece gerando <code>INDEX.md</code> + SQLite FTS5; eles já pagam o esforço no primeiro dia.</li>
+        <li>Mantenha allowlist explícita de repositórios e teste automatizado contra PII e worktrees.</li>
+        <li>Rode <code>drift</code> antes de planejar grandes mudanças; regerar leva poucos segundos.</li>
+        <li>Audite as arestas mais críticas no código real antes de confiar no diagrama.</li>
+        <li>Use testes geométricos no Node para layouts hierárquicos (<code>ELKjs</code>).</li>
+      </ul>
+    </div>
+    <div class="dont">
+      <h5>Evite</h5>
+      <ul>
+        <li>Construir infraestrutura de grafo para um repositório pequeno (&lt; 15 arquivos).</li>
+        <li>Publicar <code>memory.sqlite</code>, <code>.env</code>, dumps ou dados de clientes no bucket estático.</li>
+        <li>Confiar em login feito apenas no frontend para proteger arquivos JS/JSON.</li>
+        <li>Dar permissão <code>cloudfront-keyvaluestore:*</code> ou chaves estáticas ao CI/CD.</li>
+        <li>Deixar BFS livre atravessar nós de container (<code>repo:*</code>) durante análise de impacto.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="atividades">
+  <div class="read">
+    <span class="eyebrow">Prática</span>
+    <h2>Experimente você mesmo</h2>
+    <p class="lede">Seis exercícios para consolidar cada camada. Os três primeiros não exigem computador.</p>
+    <div class="act"><span class="d">Exercício 1 · sem computador</span><h4>Escolha a memória certa</h4><p>Para três cenários do seu trabalho (um microsserviço pequeno, uma plataforma com 5 repos e um acervo de manuais em PDF), decida entre leitura direta, Vector RAG e grafo determinístico, justificando pelo tipo de pergunta e pelo custo.</p></div>
+    <div class="act"><span class="d">Exercício 2 · sem computador</span><h4>Trace o RouteTrie e o BFS</h4><p>Desenhe uma Trie com as rotas <code>/api/pedidos</code>, <code>/api/pedidos/{id}</code> e <code>/api/pedidos/relatorio</code>. Depois mostre qual rota casa para <code>/api/pedidos/relatorio</code> e explique por que bloquear <code>CONTAINS</code> upstream evita falsos positivos no <code>impact</code>.</p></div>
+    <div class="act"><span class="d">Exercício 3 · sem computador</span><h4>Revisão de segurança na borda</h4><p>Um colega propôs proteger os diagramas internos com uma tela de senha em React hospedada no S3 público. Explique o ataque trivial em uma linha de <code>curl</code> e desenhe a alternativa correta com OAC, CloudFront Function e KeyValueStore.</p></div>
+    <div class="act"><span class="d">Exercício 4 · prático</span><h4>Meça a economia real</h4><p>Escolha um módulo de um projeto seu, compare o tamanho em tokens de ler todos os arquivos relacionados contra ler <code>INDEX.md</code> + <code>brief</code> + <code>impact</code>, e anote a diferença.</p></div>
+    <div class="act"><span class="d">Exercício 5 · prático</span><h4>Escreva a invariante geométrica</h4><p>Num layout com containers compostos, implemente a checagem que calcula a distância euclidiana entre cada extremo da aresta e o retângulo do card correspondente, falhando se passar de <code>4 px</code> ou houver sobreposição.</p></div>
+    <div class="act"><span class="d">Exercício 6 · projeto</span><h4>Empacote como skill</h4><p>Transforme o fluxo de criação de memória de um projeto seu em uma pasta de skill reutilizável com <code>SKILL.md</code> enxuto, <code>references/</code> e scripts parametrizados.</p></div>
+  </div>
+</section>
+
+<section id="revisao">
+  <div class="read">
+    <span class="eyebrow">Revisão</span>
+    <h2>Testes de entendimento</h2>
+    <p class="lede">Responda antes de ver a explicação. <span class="prog" id="quiz-score"></span></p>
+    <button type="button" class="btn" id="quiz-reset">Recomeçar</button>
+  </div>
+  <div class="quiz read" id="quiz"></div>
+  <div class="read">
+    <h3>Para discutir</h3>
+    <ol>
+      <li>Em que momento um projeto deixa de ser bem atendido por Basic Auth no KeyValueStore e passa a justificar SSO (Cognito ou IAM Identity Center)?</li>
+      <li>Como combinar grafos determinísticos com RAG semântico em um assistente de engenharia sem cair em <em>context rot</em>?</li>
+      <li>Qual é o custo real de manter um diagrama bonito que não é regenerado pelo código?</li>
+    </ol>
+  </div>
+</section>
+
+<section id="sintese">
+  <div class="read">
+    <span class="eyebrow">Síntese</span>
+    <h2>Dez ideias para levar</h2>
+    <ol class="norms">
+      <li><div><b>Contexto demais atrapalha.</b><span><em>Context rot</em> e <em>lost-in-the-middle</em> punem prompts gigantes.</span></div></li>
+      <li><div><b>Use a estrutura do código.</b><span>Parsing determinístico vence Vector RAG em perguntas relacionais e custa zero de LLM.</span></div></li>
+      <li><div><b>Fonte única de verdade.</b><span>Derive IA, CLI, Vault e visualizador do mesmo <code>graph.json</code>.</span></div></li>
+      <li><div><b>Divulgue em 3 camadas.</b><span>INDEX.md → SQLite FTS5 → diagrama e código exato.</span></div></li>
+      <li><div><b>Poda é desempenho e segurança.</b><span>Exclua build, worktrees e PII antes de ler os arquivos.</span></div></li>
+      <li><div><b>Separe estrutura de execução.</b><span>Bloqueie <code>CONTAINS</code> upstream no <code>impact</code> e priorize runtime no <code>path</code>.</span></div></li>
+      <li><div><b>Compacte só o transporte.</b><span><em>String interning</em> reduz payload em ~66% sem perder legibilidade na fonte.</span></div></li>
+      <li><div><b>Layout certo + invariante.</b><span><code>ELKjs</code> ortogonal para arquitetura e teste matemático no Node contra setas soltas.</span></div></li>
+      <li><div><b>Autenticação mora na borda.</b><span>S3 OAC + CloudFront Function + KeyValueStore (<code>salt:sha256</code>) + redirect <code>302</code>.</span></div></li>
+      <li><div><b>Conhecimento vira skill.</b><span>Empacote roteiro, esquema e motores reutilizáveis para escalar em qualquer projeto.</span></div></li>
+    </ol>
+    <div class="call"><span class="lbl">A ideia central</span><p>Uma IA rende muito mais quando não precisa ler tudo para saber onde olhar — e uma equipe confia no mapa quando ele nasce do código, é testado matematicamente e fica protegido na borda.</p></div>
+  </div>
+</section>
+
+<section id="referencias">
+  <div class="read">
+    <span class="eyebrow">Referências</span>
+    <h2>Referências</h2>
+    <p>Em formato próximo ao da ABNT NBR 6023.</p>
+    <ul class="refs">
+      <li>BARNES, J.; HUT, P. A hierarchical O(N log N) force-calculation algorithm. <em>Nature</em>, v. 324, p. 446-449, 1986.</li>
+      <li>BRANDES, U.; KÖPF, B. Fast and simple horizontal coordinate assignment. In: <em>Graph Drawing</em> (GD). Springer, 2001.</li>
+      <li>FRUCHTERMAN, T. M. J.; REINGOLD, E. M. Graph drawing by force-directed placement. <em>Software: Practice and Experience</em>, v. 21, n. 11, p. 1129-1164, 1991.</li>
+      <li>LIU, N. F. et al. Lost in the Middle: How Language Models Use Long Contexts. <em>Transactions of the Association for Computational Linguistics</em>, v. 12, p. 157-173, 2024.</li>
+      <li>ROBERTSON, S.; ZARAGOZA, H. The Probabilistic Relevance Framework: BM25 and Beyond. <em>Foundations and Trends in Information Retrieval</em>, v. 3, n. 4, p. 333-389, 2009.</li>
+      <li>SUGIYAMA, K.; TAGAWA, S.; TODA, M. Methods for visual understanding of hierarchical system structures. <em>IEEE Transactions on Systems, Man, and Cybernetics</em>, v. 11, n. 2, p. 109-125, 1981.</li>
+      <li>YANG, J. et al. SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering. In: <em>NeurIPS</em>, 2024.</li>
+      <li>AMAZON WEB SERVICES. <em>CloudFront Functions (runtime cloudfront-js-2.0) e KeyValueStore</em>. Documentação on-line. Disponível em: <a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cloudfront-functions.html" target="_blank" rel="noopener">docs.aws.amazon.com</a>.</li>
+      <li>ECLIPSE FOUNDATION. <em>Eclipse Layout Kernel (ELK) — Layered Algorithm</em>. Documentação on-line. Disponível em: <a href="https://eclipse.dev/elk/" target="_blank" rel="noopener">eclipse.dev/elk</a>.</li>
+      <li>SQLITE CONSORTIUM. <em>SQLite FTS5 Extension</em>. Documentação on-line. Disponível em: <a href="https://www.sqlite.org/fts5.html" target="_blank" rel="noopener">sqlite.org/fts5.html</a>.</li>
+    </ul>
+  </div>
+</section>
+
+<footer>Parte 9 do guia Engenharia de Software com IA. Todos os exemplos de arquitetura (ClínicaHub) são fictícios.
+  <a class="nextl" href="08-agentes-de-ia.html">← Parte anterior: Agentes de IA</a>
+  <a class="nextl" href="../index.html">Voltar à disciplina</a>
+</footer>
+</main>
+</div>
+
+<script>window.__QUIZ__=[
+  {"q":"Por que um grafo determinístico costuma superar Vector RAG em perguntas sobre arquitetura de código?","o":["Porque usa modelos maiores","Porque captura relações exatas (rotas, eventos, bancos, imports) com custo zero de LLM e permite detectar drift via Git","Porque não precisa de testes","Porque funciona melhor em PDFs jurídicos"],"a":1,"e":"Código é altamente relacional. Vector RAG quebra arquivos em chunks e perde quem chama quem; um parser determinístico preserva as arestas exatas."},
+  {"q":"Qual é a principal vantagem de manter um único graph.json como Fonte Única de Verdade (SSOT)?","o":["Evita usar Git","Garante que o índice da IA, o SQLite FTS5, o Vault Obsidian e o visualizador humano nunca divirjam","Permite apagar o código-fonte original","Substitui testes unitários"],"a":1,"e":"Quando todas as projeções nascem do mesmo graph.json, o que a IA consulta e o que o humano vê permanecem sincronizados."},
+  {"q":"Qual problema o bloqueio de arestas CONTAINS upstream para nós repo:* resolve no comando impact?","o":["Acelera o CSS","Impede que o raio de impacto de um módulo contamine módulos irmãos sem relação dentro do mesmo repositório","Reduz o tamanho do HTML","Substitui o ranking BM25"],"a":1,"e":"Subir até o nó de repositório e descer pelos filhos geraria falsos positivos massivos no impacto."},
+  {"q":"Por que sanitizamos '-', ':' e '/' antes de passar a busca do usuário ao SQLite FTS5?","o":["Para economizar disco","Porque o parser FTS5 interpreta esses caracteres como operadores ou separadores de coluna, gerando erros ou resultados invertidos","Para evitar CORS","Porque o navegador bloqueia hífens"],"a":1,"e":"Envolver tokens em aspas seguras permite buscar nomes como clinica-api ou aws:sqs sem erro de sintaxe."},
+  {"q":"Qual foi a causa do bug de 'setas perdidas' no canto superior esquerdo no ELKjs com INCLUDE_CHILDREN?","o":["Bug no navegador","Arestas intra-container vêm em coordenadas relativas ao container pai, não à origem (0, 0)","Falta de CDN","Uso de tema escuro"],"a":1,"e":"Somar o offset acumulado (containerPos) de cada container pai em todos os pontos da aresta ancora 100% delas nos cards."},
+  {"q":"Por que o redirecionamento 302 de /clinica para /clinica/ é obrigatório no portal CloudFront?","o":["Para reduzir custo de S3","Para que o navegador preserve a base relativa e carregue vendor/elk.bundled.js e graph-data.js em /clinica/","Para ativar o TLS 1.3","Para habilitar WebSockets"],"a":1,"e":"Sem a barra final, caminhos relativos seriam resolvidos na raiz '/' causando erro 404."},
+  {"q":"Por que uma tela de login feita apenas em JavaScript no frontend não protege arquivos estáticos?","o":["Porque fica lenta","Porque qualquer pessoa pode baixar o HTML/JS/JSON direto pela URL sem passar pela tela de login","Porque não funciona no Safari","Porque exige banco relacional"],"a":1,"e":"A autenticação precisa rodar na borda (viewer-request na CloudFront Function) antes do cache e antes da leitura no S3 privado."},
+  {"q":"Por que excluímos permissões cloudfront-keyvaluestore:* da role IAM OIDC do GitHub Actions?","o":["Para ficar mais barato","Pelo princípio do menor privilégio: o deploy só sincroniza arquivos e não deve ler ou alterar credenciais de usuários","Porque o OIDC não suporta CloudFront","Porque o KeyValueStore é público"],"a":1,"e":"Separar plano de deploy e gestão de credenciais limita o estrago caso o pipeline seja comprometido."}
+];</script>
+<script src="../../../assets/js/ia-software.js?v=2"></script>
+<script>
+(function(){
+  function $(i){return document.getElementById(i)}
+  var links=[].slice.call(document.querySelectorAll('nav.toc ol a'));
+  var map={};links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a});
+  if('IntersectionObserver' in window){
+    var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){links.forEach(function(l){l.classList.remove('on')});var a=map[e.target.id];if(a)a.classList.add('on')}})},{rootMargin:'-20% 0px -70% 0px'});
+    document.querySelectorAll('main section').forEach(function(s){io.observe(s)});
+  }
+
+  // Lab: BFS anti-vazamento vs ingênuo + estimador de tokens
+  var btnSafe=$('lab-btn-safe'), btnNaive=$('lab-btn-naive'), msg=$('lab-msg');
+  function setMode(safe){
+    btnSafe.setAttribute('aria-pressed', safe?'true':'false');
+    btnNaive.setAttribute('aria-pressed', safe?'false':'true');
+    btnSafe.classList.toggle('pri', safe);
+    btnNaive.classList.toggle('pri', !safe);
+    $('n-repo').className.baseVal = safe ? 'lab-node dim' : 'lab-node leak';
+    $('n-fin').className.baseVal  = safe ? 'lab-node dim' : 'lab-node leak';
+    $('n-pro').className.baseVal  = safe ? 'lab-node dim' : 'lab-node leak';
+    $('e-ag-repo').className.baseVal = safe ? 'lab-edge blk' : 'lab-edge leak';
+    $('e-repo-fin').className.baseVal = safe ? 'lab-edge' : 'lab-edge leak';
+    $('e-repo-pro').className.baseVal = safe ? 'lab-edge' : 'lab-edge leak';
+    msg.innerHTML = safe
+      ? '<b>Anti-vazamento ativo:</b> bloqueia <code>CONTAINS</code> upstream para <code>repo:clinica-api</code>. Retorna só dependentes reais: <code>clinica-web</code>, <code>db:clinica</code> e <code>clinica-workers</code>.'
+      : '<b style="color:var(--red)">Vazamento detectado:</b> a busca sobe até <code>repo:clinica-api</code> e contamina <code>mod:Financeiro</code> e <code>mod:Prontuario</code> — módulos que não dependem de <code>Agendamentos</code>.';
+  }
+  btnSafe.addEventListener('click', function(){setMode(true)});
+  btnNaive.addEventListener('click', function(){setMode(false)});
+  setMode(true);
+
+  var slider=$('lab-files');
+  function updTok(){
+    var f=+slider.value;
+    var allTok=f*420;
+    var threeLayer=1350+480+420; // INDEX.md + 2 consultas FTS5/BFS
+    var save=Math.max(0, 100*(1-threeLayer/allTok));
+    $('lab-files-lbl').textContent=f.toLocaleString('pt-BR')+' arquivos';
+    $('lab-tok-all').textContent=Math.round(allTok/1000).toLocaleString('pt-BR')+'k tok';
+    $('lab-tok-3l').textContent=threeLayer.toLocaleString('pt-BR')+' tok';
+    $('lab-tok-save').textContent=save.toFixed(1).replace('.',',')+'%';
+  }
+  slider.addEventListener('input', updTok);
+  updTok();
+
+  // Quiz
+  var Q=window.__QUIZ__||[], score=0, answered=0;
+  function upd(){$('quiz-score').textContent=score+' de '+answered+' certas · '+(Q.length-answered)+' restantes.'}
+  function build(){
+    var qz=$('quiz');qz.innerHTML='';score=0;answered=0;
+    Q.forEach(function(it,ix){
+      var d=document.createElement('div');d.className='q';
+      var h=document.createElement('h4');h.textContent=(ix+1)+'. '+it.q;d.appendChild(h);
+      var o=document.createElement('div');o.className='opts';d.appendChild(o);
+      var fb=document.createElement('p');fb.className='fb';fb.hidden=true;d.appendChild(fb);
+      it.o.forEach(function(t,j){
+        var b=document.createElement('button');b.type='button';b.textContent=t;
+        b.addEventListener('click',function(){
+          answered++;if(j===it.a)score++;
+          [].forEach.call(o.children,function(x,k){x.disabled=true;if(k===it.a)x.classList.add('ok');else if(k===j)x.classList.add('bad')});
+          fb.hidden=false;fb.textContent=(j===it.a?'Correto. ':'Não exatamente. ')+it.e;upd()});
+        o.appendChild(b)});
+      qz.appendChild(d)});
+    upd();
+  }
+  $('quiz-reset').addEventListener('click',build);
+  build();
+})();
+</script>
+</body></html>

@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Estudo de caso de System Design: agenda para muitas clínicas · Arquitetura de Sistemas e System Design · AcademicHub</title>
+<meta name="description" content="Um projeto de System Design do requisito ao diagrama: perguntas, estimativas, contexto, contêineres, sequência, estados, dados e implantação, com decisões registradas e evolução por gatilhos.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📐</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="arq/09-estudo-caso-system-design">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao-geral" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-eye text-emerald-400 mr-2"></i>Visão geral</h2><div class="ah-prose"><p>As aulas anteriores apresentaram peças: filas, particionamento, CAP, CQRS. Esta mostra como <strong>escolher</strong> entre elas. Vamos projetar uma plataforma de agenda usada por muitas clínicas e desenhar cada parte com o diagrama que responde à pergunta do momento.</p>
+<p>O enunciado cabe em uma frase, como em uma entrevista: <em>"Projete um sistema em que clínicas publicam horários e pacientes marcam consultas."</em></p>
+<div class="ah-callout ah-callout-info mt-5"><i class="fa-solid fa-circle-info"></i><div><strong>Sobre o caso</strong> A plataforma é fictícia. As premissas de volume foram escolhidas para o exercício e estão no programa da seção 2, para você alterar e refazer a conta.</div></div>
+<p>Ao final, você deverá ser capaz de:</p>
+<ul><li>transformar um enunciado vago em requisitos e números;</li><li>escolher o diagrama certo para cada pergunta;</li><li>defender uma arquitetura simples e dizer quando ela deixa de servir;</li><li>registrar decisões com contexto e consequências.</li></ul>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>ID</th><th>Tipo</th><th>Tema</th><th>Dificuldade</th><th>Seção</th></tr></thead><tbody><tr><td>CP-09-01</td><td>Teste de múltipla escolha</td><td>estimativa</td><td>2/3</td><td>2. A conta de guardanapo</td></tr><tr><td>CP-09-02</td><td>Teste de múltipla escolha</td><td>escolha de diagrama</td><td>2/3</td><td>3. Um diagrama para cada pergunta</td></tr><tr><td>CP-09-03</td><td>Teste de múltipla escolha</td><td>trade-off</td><td>3/3</td><td>4. Decisões e alternativas recusadas</td></tr><tr><td>CP-09-E1</td><td>Exercício discursivo</td><td>diagramas</td><td>2/3</td><td>7. Exercícios</td></tr><tr><td>CP-09-E2</td><td>Exercício discursivo</td><td>projeto completo</td><td>3/3</td><td>7. Exercícios</td></tr><tr><td>CP-09-E3</td><td>Exercício discursivo</td><td>leitura crítica</td><td>2/3</td><td>7. Exercícios</td></tr></tbody></table></div><p class="text-sm text-slate-400 mt-3">Total: 6 testes (3 de múltipla escolha, 3 discursivos).</p></div></section>
+<section id="1-perguntar-antes-de-desenhar" data-toc="1. Perguntar antes de desenhar" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-emerald-400 mr-2"></i>1. Perguntar antes de desenhar</h2><div class="ah-prose"><p>Um erro comum é abrir a conversa com "eu usaria Kafka". As perguntas abaixo mudam o desenho:</p>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>Pergunta</th><th>Resposta adotada</th><th>Efeito no projeto</th></tr></thead><tbody><tr><td>Quem usa?</td><td>Paciente no celular, recepção no computador</td><td>Duas telas, uma API</td></tr><tr><td>Dois pacientes podem marcar o mesmo horário?</td><td>Nunca</td><td>Consistência forte na reserva</td></tr><tr><td>O lembrete pode atrasar um minuto?</td><td>Sim</td><td>Pode ser assíncrono</td></tr><tr><td>Uma clínica pode ver dados de outra?</td><td>Nunca</td><td>Isolamento em todas as camadas</td></tr><tr><td>E se a internet da recepção cair?</td><td>O check-in deve continuar</td><td>Fila local no aparelho</td></tr><tr><td>Qual é o orçamento?</td><td>Pequeno, com poucos clientes no início</td><td>Poucos componentes fixos</td></tr></tbody></table></div>
+<p>Separe os <strong>requisitos funcionais</strong> (marcar, cancelar, confirmar) dos <strong>atributos de qualidade</strong> (isolamento, disponibilidade, custo). São os atributos que decidem a arquitetura (BASS; CLEMENTS; KAZMAN, 2021).</p></div></section>
+<section id="2-a-conta-de-guardanapo" data-toc="2. A conta de guardanapo" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-calculator text-emerald-400 mr-2"></i>2. A conta de guardanapo</h2><div class="ah-prose"><div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/design/01-estimativa.py</p><pre class="ah-code"><code>&quot;&quot;&quot;Conta de guardanapo: a demanda antes do desenho.&quot;&quot;&quot;
+
+clinicas, usuarios_por_clinica = 80, 150
+acessos_por_usuario, chamadas_por_acesso = 2, 15
+segundos_uteis = 12 * 3600
+fator_pico = 6
+
+req_dia = clinicas * usuarios_por_clinica * acessos_por_usuario * chamadas_por_acesso
+media = req_dia / segundos_uteis
+pico = media * fator_pico
+print(f&quot;requisições por dia: {req_dia:,}&quot;)
+print(f&quot;média: {media:.1f} req/s | pico: {pico:.0f} req/s&quot;)
+
+# Lei de Little: ocupação = chegada x tempo de permanência
+for nome, tempo_s in ((&quot;API a 80 ms&quot;, 0.080), (&quot;API a 2 s (dependência lenta)&quot;, 2.0)):
+    print(f&quot;{nome:&lt;32} requisições simultâneas no pico: {pico * tempo_s:.0f}&quot;)
+
+linha_bytes = 600
+eventos_ano = req_dia * 365
+print(f&quot;trilha de acesso em um ano: {eventos_ano * linha_bytes / 1e9:.0f} GB&quot;)
+print(f&quot;consultas marcadas em um ano: {clinicas * 40 * 300 * 1_000 / 1e9:.2f} GB&quot;)</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>requisições por dia: 360,000
+média: 8.3 req/s | pico: 50 req/s
+API a 80 ms                      requisições simultâneas no pico: 4
+API a 2 s (dependência lenta)    requisições simultâneas no pico: 100
+trilha de acesso em um ano: 79 GB
+consultas marcadas em um ano: 0.96 GB</code></pre></div>
+<p>O que os números dizem:</p>
+<ul><li><strong>50 requisições por segundo no pico</strong> é uma carga modesta. Uma aplicação bem escrita em uma ou duas máquinas dá conta. Particionar o banco agora seria custo sem retorno.</li><li><strong>A dependência lenta é o risco maior.</strong> Pela Lei de Little (1961), a mesma chegada ocupa 4 requisições simultâneas quando a resposta leva 80 ms e 100 quando leva 2 s. O sistema cai por <strong>espera</strong>, e não por volume.</li><li><strong>A trilha de acesso é cerca de oitenta vezes maior que os dados do negócio.</strong> Ela merece outro lugar de armazenamento.</li></ul>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-09-01</span>Uma API recebe 200 requisições por segundo, e cada uma leva 0,5 s. Quantas estão em andamento, em média?</p><button class="ah-quiz-opt">400</button><button class="ah-quiz-opt">100</button><button class="ah-quiz-opt">200</button><button class="ah-quiz-opt">50</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Lei de Little: L = λ × W = 200 × 0,5 = 100. Reduzir o tempo de resposta pela metade reduz a ocupação pela metade, sem comprar máquinas.</p></div></div></section>
+<section id="3-um-diagrama-para-cada-pergunta" data-toc="3. Um diagrama para cada pergunta" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-shapes text-emerald-400 mr-2"></i>3. Um diagrama para cada pergunta</h2><div class="ah-prose"><p>Um único desenho com tudo não explica nada. O modelo C4, de Simon Brown, organiza a estrutura em níveis de aproximação, e a UML completa com comportamento.</p>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>Pergunta</th><th>Diagrama</th><th>Leitor</th></tr></thead><tbody><tr><td>Com quem o sistema conversa?</td><td>Contexto (C4 nível 1)</td><td>Todos</td></tr><tr><td>De que partes ele é feito?</td><td>Contêineres (C4 nível 2)</td><td>Time técnico</td></tr><tr><td>Em que ordem acontece?</td><td>Sequência</td><td>Quem implementa</td></tr><tr><td>Por quais situações o registro passa?</td><td>Estados</td><td>Negócio e testes</td></tr><tr><td>Que dados existem e como se ligam?</td><td>Entidade-relacionamento</td><td>Banco e relatórios</td></tr><tr><td>Onde roda e o que cai junto?</td><td>Implantação</td><td>Operação</td></tr></tbody></table></div>
+<h3 class="ah-h3 mt-6">3.1 Contexto</h3>
+<div class="ah-diagram ah-card p-4 mt-4 overflow-x-auto"><div class="mermaid">
+flowchart LR
+    P(["Paciente"]) --&gt; S["Plataforma de agenda"]
+    R(["Recepção"]) --&gt; S
+    G(["Gestor da clínica"]) --&gt; S
+    S --&gt; E["Serviço de e-mail"]
+    S --&gt; N["Notificações do celular"]
+    S --&gt; O["Leitura de documentos (OCR)"]
+    S --&gt; F["Emissor de cobranças"]
+</div></div>
+<p>O contexto não mostra tecnologia. Ele serve para descobrir integrações esquecidas e combinar quem é responsável por elas.</p>
+<h3 class="ah-h3 mt-6">3.2 Contêineres</h3>
+<div class="ah-diagram ah-card p-4 mt-4 overflow-x-auto"><div class="mermaid">
+flowchart TB
+    C["Navegador e celular"] --&gt; CDN["CDN"]
+    CDN --&gt; W["Telas estáticas"]
+    CDN --&gt; API["API&lt;br/&gt;monólito modular"]
+    API --&gt; BD[("Banco relacional")]
+    API --&gt;|"tarefa na mesma transação"| BD
+    T["Trabalhador&lt;br/&gt;lembretes e relatórios"] --&gt; BD
+    T --&gt; X["E-mail, notificações, cobrança"]
+    API --&gt; A[("Arquivos e trilha de acesso")]
+</div></div>
+<p>Contêiner, no C4, é uma unidade que executa ou guarda dados, e não necessariamente um contêiner Docker. As setas têm verbo ou motivo: seta sem rótulo gera interpretações diferentes.</p>
+<h3 class="ah-h3 mt-6">3.3 Sequência: marcar uma consulta</h3>
+<div class="ah-diagram ah-card p-4 mt-4 overflow-x-auto"><div class="mermaid">
+sequenceDiagram
+    actor P as Paciente
+    participant A as API
+    participant B as Banco
+    participant T as Trabalhador
+    P-&gt;&gt;A: marcar 10h (chave k-81)
+    A-&gt;&gt;B: inicia transação e trava a sala
+    A-&gt;&gt;B: verifica conflito e cota
+    A-&gt;&gt;B: grava consulta, tarefa e chave k-81
+    A-&gt;&gt;B: confirma
+    A--&gt;&gt;P: 201 confirmada
+    T-&gt;&gt;B: busca tarefas pendentes
+    T-&gt;&gt;P: envia lembrete
+    Note over T,P: se o envio falhar, só o lembrete atrasa
+</div></div>
+<p>O diagrama expõe a decisão mais importante: <strong>o paciente não espera o e-mail</strong>. A tarefa é gravada junto com a consulta (padrão <em>outbox</em>), então nenhuma das duas existe sem a outra.</p>
+<h3 class="ah-h3 mt-6">3.4 Estados da consulta</h3>
+<div class="ah-diagram ah-card p-4 mt-4 overflow-x-auto"><div class="mermaid">
+stateDiagram-v2
+    [*] --&gt; Pendente: exige aprovação
+    [*] --&gt; Confirmada: aprovação automática
+    Pendente --&gt; Confirmada: gestor aprova
+    Pendente --&gt; Recusada: gestor recusa
+    Pendente --&gt; Expirada: prazo vencido
+    Pendente --&gt; Cancelada: paciente cancela
+    Confirmada --&gt; Cancelada: paciente cancela
+    Confirmada --&gt; Realizada: check-in
+    Confirmada --&gt; Faltou: horário passou
+    Realizada --&gt; [*]
+    Faltou --&gt; [*]
+    Cancelada --&gt; [*]
+    Recusada --&gt; [*]
+    Expirada --&gt; [*]
+</div></div>
+<p>Cada seta é um teste. As setas que <strong>não existem</strong> também são: o que acontece se alguém tentar aprovar uma consulta cancelada? E se as duas ações chegarem juntas? O diagrama de estados costuma revelar regras que ninguém tinha combinado.</p>
+<h3 class="ah-h3 mt-6">3.5 Dados</h3>
+<div class="ah-diagram ah-card p-4 mt-4 overflow-x-auto"><div class="mermaid">
+erDiagram
+    CLINICA ||--o{ SALA : possui
+    CLINICA ||--o{ PACIENTE : cadastra
+    SALA ||--o{ CONSULTA : recebe
+    PACIENTE ||--o{ CONSULTA : marca
+    CONSULTA ||--o{ TAREFA : gera
+    CONSULTA {
+        int id PK
+        int clinica_id FK
+        int sala_id FK
+        int paciente_id FK
+        datetime inicio_utc
+        string situacao
+        int versao
+    }
+    TAREFA {
+        int id PK
+        string tipo
+        int tentativas
+        datetime executar_em
+    }
+</div></div>
+<p>A coluna <code>clinica_id</code> se repete de propósito: ela permite chaves estrangeiras compostas, que impedem ligar registros de clínicas diferentes.</p>
+<h3 class="ah-h3 mt-6">3.6 Implantação</h3>
+<div class="ah-diagram ah-card p-4 mt-4 overflow-x-auto"><div class="mermaid">
+flowchart TB
+    subgraph Borda
+      CF["CDN com TLS"]
+    end
+    subgraph Regiao["Região"]
+      S3[("Armazenamento de objetos")]
+      subgraph Hoje["Fase 1"]
+        M1["1 máquina: API e trabalhador"]
+        DB[("Banco gerenciado, 1 zona")]
+      end
+    end
+    CF --&gt; S3
+    CF --&gt; M1
+    M1 --&gt; DB
+    M1 --&gt; S3
+</div></div>
+<p>Este desenho mostra com franqueza o que cai junto: uma máquina e uma zona. Um diagrama que exibe três zonas "planejadas" como se existissem engana quem estiver de plantão.</p>
+<div class="ah-callout ah-callout-warn mt-5"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>Diagrama desatualizado é pior que nenhum</strong> Compare a documentação com o template de infraestrutura e com o que está ligado. É comum o desenho mostrar filas e balanceadores que nunca foram criados. Marque sempre <strong>o que existe</strong> e <strong>o que é plano</strong>, com data.</div></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="2"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-09-02</span>A equipe discorda sobre o que ocorre quando o prazo de aprovação vence. Qual diagrama resolve a conversa mais rápido?</p><button class="ah-quiz-opt">Implantação</button><button class="ah-quiz-opt">Contexto</button><button class="ah-quiz-opt">Estados</button><button class="ah-quiz-opt">Entidade-relacionamento</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">A dúvida é sobre situações e transições permitidas de um registro ao longo do tempo.</p></div></div></section>
+<section id="4-decisoes-e-alternativas-recusadas" data-toc="4. Decisões e alternativas recusadas" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-scale-balanced text-emerald-400 mr-2"></i>4. Decisões e alternativas recusadas</h2><div class="ah-prose"><div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>Decisão</th><th>Alternativa</th><th>Por que não agora</th></tr></thead><tbody><tr><td>Monólito modular</td><td>Microsserviços</td><td>Um time pequeno, uma publicação; a rede acrescentaria falhas parciais</td></tr><tr><td>Banco relacional</td><td>DynamoDB</td><td>Há transações, relatórios e regras de unicidade; a carga é baixa</td></tr><tr><td>Tarefas em tabela do banco</td><td>Broker de mensagens</td><td>Mesma transação da consulta e nenhum componente novo</td></tr><tr><td>Cache em memória</td><td>Cache distribuído</td><td>Uma só máquina; o distribuído entra junto com a segunda</td></tr><tr><td>Tabelas compartilhadas por clínica</td><td>Um banco por clínica</td><td>Custo e migrações multiplicados</td></tr></tbody></table></div>
+<h3 class="ah-h3 mt-6">4.1 Uma decisão registrada</h3>
+<pre class="ah-code"><code>ADR 004: Tarefas assíncronas em tabela do banco
+Situação:      aceita
+Contexto:      lembretes não podem se perder quando a API reinicia. A versão
+               anterior usava uma fila em memória, apagada a cada publicação.
+Decisão:       gravar a tarefa na mesma transação da consulta. Um trabalhador
+               busca com FOR UPDATE SKIP LOCKED e registra as tentativas.
+Consequências: + nenhuma tarefa se perde; + nada novo para operar
+               - o banco recebe consultas periódicas
+               - o consumidor precisa ser idempotente
+Reabrir se:    mais de 50 tarefas por segundo, ou outro sistema precisar
+               consumir os mesmos eventos</code></pre>
+<p>A linha "Reabrir se" transforma a decisão em algo que pode ser revisto sem recomeçar o debate.</p>
+<div class="ah-callout ah-callout-tip mt-5"><i class="fa-solid fa-lightbulb"></i><div><strong>O monólito distribuído</strong> Serviços separados que dividem o mesmo banco somam as desvantagens dos dois mundos: publicação coordenada <strong>e</strong> falhas de rede. Se o time decidir separar, comece pelas folhas (relatórios, leitura de documentos) e deixe o cadastro, de que todos dependem, para o fim.</div></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-09-03</span>Qual é o principal ganho de gravar a tarefa de lembrete na mesma transação da consulta?</p><button class="ah-quiz-opt">O lembrete é enviado mais rápido.</button><button class="ah-quiz-opt">Consulta e tarefa existem juntas ou não existem, mesmo que o processo caia logo depois.</button><button class="ah-quiz-opt">O consumidor deixa de precisar de idempotência.</button><button class="ah-quiz-opt">O banco usa menos espaço.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O ganho é de atomicidade. A idempotência continua necessária, porque o trabalhador pode enviar e cair antes de marcar a tarefa como concluída.</p></div></div></section>
+<section id="5-evolucao-por-gatilhos" data-toc="5. Evolução por gatilhos" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-stairs text-emerald-400 mr-2"></i>5. Evolução por gatilhos</h2><div class="ah-prose"><div class="ah-stepper mt-4"><pre class="ah-code ah-stepper-code"><code>Fase 1  1 máquina · banco em 1 zona · tarefas no banco
+Fase 2  + balanceador · 2 máquinas · cache e limites compartilhados
+Fase 3  + banco em 2 zonas · réplica para relatórios
+Fase 4  + leitura de documentos como serviço próprio</code></pre><script type="application/json" class="ah-steps">[{"linha": 0, "titulo": "Fase 1: provar que serve", "texto": "Suficiente para a estimativa. O risco aceito é ficar fora do ar durante a troca da máquina."}, {"linha": 1, "titulo": "Fase 2: publicar sem parar", "texto": "Gatilho: contrato que exige publicação sem interrupção. Atenção: limites de tentativas, cache e tarefas agendadas que viviam na memória passam a existir em dobro."}, {"linha": 2, "titulo": "Fase 3: sobreviver à zona", "texto": "Gatilho: custo de uma hora parada maior que o custo mensal da segunda zona."}, {"linha": 3, "titulo": "Fase 4: separar a folha", "texto": "Gatilho: a leitura de documentos disputa CPU com a API. É uma folha: ninguém depende dela para marcar consulta."}]</script></div>
+<div class="ah-callout ah-callout-warn mt-5"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>O que quebra na segunda máquina</strong> Procure tudo o que vive na memória ou "roda uma vez": tarefas agendadas, contadores de tentativas, sessões, cache, arquivos locais. Com duas máquinas, a limpeza noturna roda duas vezes. Uma trava no banco (<code>pg_try_advisory_lock</code>) faz com que só uma execute.  Verifique também se o tráfego de fato <strong>chega</strong> à segunda. Se a CDN aponta para o endereço de uma máquina, escalar cria uma máquina ociosa.</div></div></div></section>
+<section id="6-revisar-o-proprio-desenho" data-toc="6. Revisar o próprio desenho" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-clipboard-check text-emerald-400 mr-2"></i>6. Revisar o próprio desenho</h2><div class="ah-prose"><p>Passe por cada seta do diagrama de contêineres e responda:</p>
+<ol><li>E se o destino estiver <strong>fora do ar</strong>?</li><li>E se estiver <strong>lento</strong>?</li><li>E se a mensagem chegar <strong>duas vezes</strong>?</li><li>Quem pode <strong>ver</strong> o que passa aqui?</li><li>Quanto custa <strong>parado</strong>, e quanto custa por uso?</li><li>Como vou <strong>saber</strong> que quebrou?</li></ol>
+<p>Nygard (2018) observa que uma dependência lenta costuma ser pior que uma morta: a morta falha logo, a lenta prende os recursos de quem espera.</p></div></section>
+<section id="7-exercicios" data-toc="7. Exercícios" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>7. Exercícios</h2><div class="ah-prose"><div class="ah-card p-5 mt-4"><p class="text-sm text-white font-semibold mb-2"><span class="ah-badge ah-badge-slate mr-2">CP-09-E1</span>Exercício · dificuldade 2/3</p><div class="ah-prose"><p>Desenhe o diagrama de sequência do cancelamento, incluindo o caso em que o gestor aprova ao mesmo tempo. Escreva em Mermaid e indique onde aparece o <code>409</code>.</p></div><details class="mt-3"><summary class="cursor-pointer text-sm text-emerald-300 font-semibold">Ver gabarito</summary><div class="ah-prose mt-3"><p>Os dois leem a versão 1. O paciente envia o cancelamento, e o banco altera uma linha e passa à versão 2. O gestor envia a aprovação com a versão 1, o banco altera zero linhas, e a API responde <code>409</code> ao gestor, cuja tela recarrega e mostra "cancelada". Um bom desenho mostra o banco como participante e usa um bloco <code>alt</code> para os dois resultados. A aula 17 de Modelagem de Dados e SQL tem o programa correspondente.</p></div></details></div>
+<div class="ah-card p-5 mt-4"><p class="text-sm text-white font-semibold mb-2"><span class="ah-badge ah-badge-slate mr-2">CP-09-E2</span>Exercício · dificuldade 3/3</p><div class="ah-prose"><p>Projete um sistema de retirada de livros para as bibliotecas de uma universidade com oito campi. Entregue: seis perguntas com respostas adotadas, estimativa, três diagramas escolhidos com justificativa, uma ADR e dois gatilhos de evolução. Limite: duas páginas.</p></div><details class="mt-3"><summary class="cursor-pointer text-sm text-emerald-300 font-semibold">Ver gabarito</summary><div class="ah-prose mt-3"><p>Critérios sugeridos (10 pontos): perguntas que mudam o desenho (2); estimativa com premissas visíveis e conclusão (2); diagramas que respondem a perguntas distintas, com setas rotuladas (2); ADR com alternativa recusada e consequência negativa (2); gatilhos mensuráveis (1); clareza e limite de páginas (1). Desconte componentes sem requisito que os justifique. O ponto delicado é o exemplar único disputado por duas pessoas, que pede a mesma solução da reserva dupla.</p></div></details></div>
+<div class="ah-card p-5 mt-4"><p class="text-sm text-white font-semibold mb-2"><span class="ah-badge ah-badge-slate mr-2">CP-09-E3</span>Exercício · dificuldade 2/3</p><div class="ah-prose"><p>Um colega propõe: "8 microsserviços, Kafka, Kubernetes e um banco por serviço" para o mesmo enunciado e um time de três pessoas. Escreva uma resposta respeitosa com três perguntas que ajudem o grupo a decidir.</p></div><details class="mt-3"><summary class="cursor-pointer text-sm text-emerald-300 font-semibold">Ver gabarito</summary><div class="ah-prose mt-3"><p>Exemplos: qual requisito não é atendido por uma aplicação modular com um banco? Quem opera o Kafka e o Kubernetes em um fim de semana, e quanto tempo sobra para o produto? Como fica a reserva, que hoje é uma transação, quando sala e consulta estiverem em bancos diferentes? A boa resposta não ridiculariza a proposta: ela liga cada componente a um requisito ou mostra que ele falta.</p></div></details></div></div></section>
+<section id="8-no-mercado-de-trabalho" data-toc="8. No mercado de trabalho" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-briefcase text-emerald-400 mr-2"></i>8. No mercado de trabalho</h2><div class="ah-prose"><p>Entrevistas de <em>system design</em> avaliam condução: esclarecer, estimar, propor o simples, encontrar o gargalo e evoluir. No dia a dia, a mesma habilidade aparece em documentos de projeto (<em>design docs</em>) e ADRs. Diagramas em texto, como Mermaid ou PlantUML, ficam no repositório e entram na revisão junto com o código.</p>
+<p><strong>Para pesquisar:</strong> C4 model, <em>design doc</em>, ADR, <em>back-of-the-envelope estimation</em>, <em>transactional outbox</em>, <em>modular monolith</em>, <em>fitness functions</em>.</p></div></section>
+<section id="resumo-da-aula" data-toc="Resumo da aula" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-square-check text-emerald-400 mr-2"></i>Resumo da aula</h2><div class="ah-prose"><ul><li>Perguntas e números vêm antes dos componentes.</li><li>Cada diagrama responde a uma pergunta; escolha pela dúvida e pelo leitor.</li><li>Comece simples e escreva o gatilho da próxima fase.</li><li>A segunda máquina revela tudo o que vivia na memória.</li><li>Marque no desenho o que existe e o que é plano.</li></ul></div></section>
+<section id="referencias" data-toc="Referências" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-emerald-400 mr-2"></i>Referências</h2><div class="ah-prose"><p><strong>Acadêmicas e livros</strong></p>
+<ul><li>BASS, L.; CLEMENTS, P.; KAZMAN, R. <em>Software Architecture in Practice</em>. 4. ed. Boston: Addison-Wesley, 2021.</li><li>LITTLE, J. D. C. A proof for the queuing formula: L = λW. <em>Operations Research</em>, v. 9, n. 3, p. 383–387, 1961.</li><li>NYGARD, M. T. <em>Release It!</em> 2. ed. Raleigh: Pragmatic Bookshelf, 2018.</li><li>RICHARDSON, C. <em>Microservices Patterns</em>. Shelter Island: Manning, 2018.</li></ul>
+<p><strong>Prática e mercado</strong></p>
+<ul><li>ADR GITHUB ORGANIZATION. <em>Architectural decision records</em>. <a href="https://adr.github.io/" target="_blank" rel="noopener" class="text-sky-400 hover:underline">adr.github.io</a></li><li>AWS. <em>SaaS Lens</em>. <a href="https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/saas-lens.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">docs.aws.amazon.com</a></li><li>BROWN, S. <em>The C4 model for visualising software architecture</em>. <a href="https://c4model.com/" target="_blank" rel="noopener" class="text-sky-400 hover:underline">c4model.com</a></li><li>MERMAID. <em>Documentação</em>. <a href="https://mermaid.js.org/intro/" target="_blank" rel="noopener" class="text-sky-400 hover:underline">mermaid.js.org</a></li></ul></div></section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+</body>
+</html>

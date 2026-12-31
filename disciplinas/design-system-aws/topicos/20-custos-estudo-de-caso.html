@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Custos na AWS: estudo de caso da ação pequena que ficou cara · AWS na Prática · AcademicHub</title>
+<meta name="description" content="Estudo de caso de FinOps: custo por ação, leituras repetidas no DynamoDB, OCR por câmera, custos fixos escondidos e gatilhos objetivos para crescer, com simulações executáveis e exercícios.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="dsa/20-custos-estudo-de-caso">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao-geral" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-eye text-emerald-400 mr-2"></i>Visão geral</h2><div class="ah-prose"><p>A conta de nuvem raramente cresce por causa de um servidor grande. Ela cresce porque uma ação pequena, repetida milhares de vezes, faz mais trabalho do que precisa. Esta aula ensina a encontrar essa ação.</p>
+<p>A pergunta que guia o estudo é: <strong>se o cliente tiver cem vezes mais dados, esta ação fica mais cara?</strong> Salvar uma consulta não deveria depender de quantas consultas já existem.</p>
+<div class="ah-callout ah-callout-info mt-5"><i class="fa-solid fa-circle-info"></i><div><strong>Sobre os números</strong> O cenário é fictício, e os valores vêm de simulações com premissas declaradas. Preços mudam por região e por data: confira a página oficial antes de usar qualquer valor em um projeto.</div></div>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>ID</th><th>Tipo</th><th>Tema</th><th>Dificuldade</th><th>Seção</th></tr></thead><tbody><tr><td>CP-20-01</td><td>Teste de múltipla escolha</td><td>DynamoDB</td><td>2/3</td><td>1. Custo por ação</td></tr><tr><td>CP-20-02</td><td>Teste de múltipla escolha</td><td>serviço por uso</td><td>2/3</td><td>2. A câmera que gastava sem parar</td></tr><tr><td>CP-20-03</td><td>Teste de múltipla escolha</td><td>decisão</td><td>2/3</td><td>4. Gatilhos em vez de adivinhação</td></tr><tr><td>CP-20-E1</td><td>Exercício discursivo</td><td>custo unitário</td><td>2/3</td><td>6. Laboratório: encontre a ação cara</td></tr><tr><td>CP-20-E2</td><td>Exercício discursivo</td><td>projeto</td><td>3/3</td><td>6. Laboratório: encontre a ação cara</td></tr></tbody></table></div><p class="text-sm text-slate-400 mt-3">Total: 5 testes (3 de múltipla escolha, 2 discursivos).</p></div></section>
+<section id="1-custo-por-acao" data-toc="1. Custo por ação" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-dollar text-emerald-400 mr-2"></i>1. Custo por ação</h2><div class="ah-prose"><p>O total mensal diz <strong>quanto</strong> se gastou. Para decidir, é preciso saber <strong>por quê</strong>. Divida o gasto pela unidade que faz sentido para o negócio: por consulta marcada, por documento lido, por cliente ativo. Storment e Fuller (2023) chamam isso de <em>unit economics</em> e o tratam como sinal de maturidade em FinOps.</p>
+<div class="ah-diagram ah-card p-4 mt-4 overflow-x-auto"><div class="mermaid">
+flowchart LR
+    A["1 clique em Salvar"] --&gt; B["1 gravação"]
+    A --&gt; C["recarrega a lista inteira"]
+    C --&gt; D["1 consulta por linha"]
+    D --&gt; E["lê filhos que&lt;br/&gt;serão descartados"]
+    B --&gt; F["custo fixo por ação"]
+    E --&gt; G["custo proporcional&lt;br/&gt;ao tamanho do cliente"]
+</div></div>
+<h3 class="ah-h3 mt-6">1.1 Quatro causas que se somam</h3>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/custos/01-custo-por-acao.py</p><pre class="ah-code"><code>&quot;&quot;&quot;Quanto custa salvar UMA consulta, conforme a clínica cresce?
+
+Modelo simplificado de leitura do DynamoDB: 0,5 unidade a cada 4 KB, arredondando
+para cima por operação, com consistência eventual. O filtro age depois da leitura.
+&quot;&quot;&quot;
+from math import ceil
+
+ITEM_KB = 1.0          # tamanho de uma consulta
+ANOTACOES = 3          # itens filhos por consulta, na mesma partição
+
+def leitura(kb):
+    return 0.5 * max(1, ceil(kb / 4))
+
+def recarrega_tudo(n):
+    &quot;&quot;&quot;Salva e recarrega a lista: 1 Query da lista + 1 Query de detalhe por linha (N+1).&quot;&quot;&quot;
+    return 1 + n, leitura(n * ITEM_KB) + n * leitura((1 + ANOTACOES) * ITEM_KB)
+
+def filtra_depois(n):
+    &quot;&quot;&quot;Uma Query só, mas lê consultas E anotações para depois jogar as anotações fora.&quot;&quot;&quot;
+    return 1, leitura(n * (1 + ANOTACOES) * ITEM_KB)
+
+def so_o_que_mudou(n):
+    return 1, leitura(ITEM_KB)
+
+print(f&quot;{&#x27;consultas&#x27;:&gt;9} | {&#x27;recarrega tudo&#x27;:&gt;20} | {&#x27;filtro após leitura&#x27;:&gt;20} | {&#x27;só o que mudou&#x27;:&gt;16}&quot;)
+for n in (10, 100, 1000):
+    celulas = [f&quot;{p} ped. {u:,.1f} un.&quot; for p, u in (f(n) for f in (recarrega_tudo, filtra_depois, so_o_que_mudou))]
+    print(f&quot;{n:&gt;9} | {celulas[0]:&gt;20} | {celulas[1]:&gt;20} | {celulas[2]:&gt;16}&quot;)</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>consultas |       recarrega tudo |  filtro após leitura |   só o que mudou
+       10 |      11 ped. 6.5 un. |       1 ped. 5.0 un. |   1 ped. 0.5 un.
+      100 |    101 ped. 62.5 un. |      1 ped. 50.0 un. |   1 ped. 0.5 un.
+     1000 |  1001 ped. 625.0 un. |     1 ped. 500.0 un. |   1 ped. 0.5 un.</code></pre></div>
+<ol><li><strong>A tela recarrega tudo após gravar.</strong> O custo passa a depender do tamanho da lista.</li><li><strong>N+1</strong>: uma consulta traz a lista, e outra é feita para cada linha.</li><li><strong>O filtro age depois da leitura.</strong> No DynamoDB, a documentação informa que o <code>FilterExpression</code> é aplicado depois que a <code>Query</code> lê os itens e que a capacidade consumida é a mesma com ou sem filtro.</li><li><strong>Tudo na mesma partição.</strong> Se consultas e anotações dividem o prefixo da chave, ler umas traz as outras.</li></ol>
+<p>A coluna da direita não muda com o tamanho do cliente. Esse é o objetivo.</p>
+<div class="ah-callout ah-callout-tip mt-5"><i class="fa-solid fa-lightbulb"></i><div><strong>Trave a conquista em um teste</strong> Escreva um teste que executa a ação e conta quantos pedidos ela faz. Se alguém reintroduzir o recarregamento, o teste falha antes de a fatura chegar.</div></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-20-01</span>Uma Query lê 400 KB e um FilterExpression devolve só 4 KB. Sobre quantos KB a leitura é cobrada?</p><button class="ah-quiz-opt">4 KB, porque só esses foram devolvidos.</button><button class="ah-quiz-opt">400 KB, porque o filtro é aplicado depois da leitura.</button><button class="ah-quiz-opt">Nada, porque filtros são gratuitos.</button><button class="ah-quiz-opt">404 KB.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O filtro reduz o tráfego de resposta, e não a leitura. Para ler menos, a seleção precisa estar na chave ou em um índice.</p></div></div></section>
+<section id="2-a-camera-que-gastava-sem-parar" data-toc="2. A câmera que gastava sem parar" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-camera text-emerald-400 mr-2"></i>2. A câmera que gastava sem parar</h2><div class="ah-prose"><p>Uma recepção lê guias de papel com a câmera do tablet, e um serviço de OCR cobra <strong>por página</strong>. O gasto multiplicou em duas semanas, sem aumento parecido no número de guias. A acurácia estava boa, e o preço unitário não mudou.</p>
+<p>O aplicativo enviava um quadro a cada poucos segundos enquanto a câmera estivesse ligada, inclusive apontada para a mesa.</p>
+<div class="ah-card p-4 mt-4"><p class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2"><i class="fa-brands fa-python mr-1"></i>Exemplo executável · casos/custos/02-ocr-camera.py</p><pre class="ah-code"><code>&quot;&quot;&quot;Leitura de guias por câmera: o preço por página é igual, o número de páginas não.&quot;&quot;&quot;
+
+GUIAS_DIA = 200
+CAMERA_LIGADA_H = 6
+PRECO_POR_MIL = 1.50          # US$ por mil páginas; confira a tabela da sua região
+LIDAS_POR_CODIGO = 0.80       # fração com código de barras lido no próprio aparelho
+
+def custo_mes(paginas_dia):
+    return paginas_dia * 30 / 1000 * PRECO_POR_MIL
+
+cenarios = {
+    &quot;um quadro a cada 2 s, sempre&quot;: CAMERA_LIGADA_H * 3600 / 2,
+    &quot;um quadro a cada 10 s, sempre&quot;: CAMERA_LIGADA_H * 3600 / 10,
+    &quot;uma foto nítida por guia&quot;: GUIAS_DIA,
+    &quot;código de barras primeiro&quot;: GUIAS_DIA * (1 - LIDAS_POR_CODIGO),
+}
+for nome, paginas in cenarios.items():
+    print(f&quot;{nome:&lt;30} {paginas:&gt;6,.0f} páginas/dia  {paginas / GUIAS_DIA:&gt;5.1f} por guia  US$ {custo_mes(paginas):&gt;7.2f}/mês&quot;)</code></pre><p class="text-xs uppercase tracking-wider text-emerald-400 font-bold mt-3 mb-2"><i class="fa-solid fa-terminal mr-1"></i>Saída real (python3 ok)</p><pre class="ah-code"><code>um quadro a cada 2 s, sempre   10,800 páginas/dia   54.0 por guia  US$  486.00/mês
+um quadro a cada 10 s, sempre   2,160 páginas/dia   10.8 por guia  US$   97.20/mês
+uma foto nítida por guia          200 páginas/dia    1.0 por guia  US$    9.00/mês
+código de barras primeiro          40 páginas/dia    0.2 por guia  US$    1.80/mês</code></pre></div>
+<p>A solução é uma cascata, do mais barato ao mais caro:</p>
+<div class="ah-diagram ah-card p-4 mt-4 overflow-x-auto"><div class="mermaid">
+flowchart TB
+    Q["Quadro da câmera"] --&gt; N{"Nítido e parado?"}
+    N --&gt;|não| X["Descarta no aparelho, custo zero"]
+    N --&gt;|sim| C{"Tem código de barras?"}
+    C --&gt;|sim| L["Lê no aparelho, custo quase zero"]
+    C --&gt;|não| O["Envia uma imagem ao OCR"]
+    O --&gt; K{"Dentro da cota?"}
+    K --&gt;|não| M["Digitação manual assistida"]
+    K --&gt;|sim| R["Resultado para conferência"]
+</div></div>
+<p>Também ajudam: pausar a câmera após alguns segundos sem leitura ou quando o aplicativo sai da tela, reconhecer a mesma imagem para não cobrar duas vezes e impor uma cota por cliente no servidor. A cota é o cinto de segurança: ela limita o prejuízo do próximo defeito.</p>
+<p>O mesmo raciocínio vale para modelos de linguagem. Perguntas frequentes com resposta conhecida e aprovada podem ser reconhecidas por regras ou busca, e o modelo fica para o que sobrar. Além de mais barato, o texto aprovado é sempre o mesmo e pode ser auditado.</p>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="2"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-20-02</span>Qual medida limita o prejuízo mesmo quando um defeito novo faz o aplicativo chamar o OCR em laço?</p><button class="ah-quiz-opt">Trocar para um OCR mais preciso.</button><button class="ah-quiz-opt">Aumentar o servidor.</button><button class="ah-quiz-opt">Uma cota por cliente verificada no servidor, com um caminho alternativo quando ela acaba.</button><button class="ah-quiz-opt">Diminuir a resolução da câmera.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">As melhorias no aparelho reduzem o uso normal, mas dependem do código que pode falhar. A cota no servidor vale para qualquer versão do aplicativo.</p></div></div></section>
+<section id="3-o-custo-que-nao-depende-de-uso" data-toc="3. O custo que não depende de uso" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-building-columns text-emerald-400 mr-2"></i>3. O custo que não depende de uso</h2><div class="ah-prose"><p>Em um sistema pequeno, os componentes fixos dominam. Antes de desenhar, liste o que cobra parado:</p>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>Componente</th><th>Cobra parado?</th><th>Pergunta antes de incluir</th></tr></thead><tbody><tr><td>NAT Gateway</td><td>Sim, por hora e por tráfego</td><td>As máquinas precisam mesmo iniciar conexões à internet?</td></tr><tr><td>Balanceador (ALB)</td><td>Sim, por hora e por capacidade</td><td>Há mais de uma máquina para balancear?</td></tr><tr><td>Endpoint de interface</td><td>Sim, por hora e por zona</td><td>O endpoint de <em>gateway</em>, sem cobrança adicional, resolve (S3 e DynamoDB)?</td></tr><tr><td>Cache gerenciado</td><td>Sim, no modelo de nó provisionado</td><td>Um cache em memória basta com uma instância?</td></tr><tr><td>Função Lambda</td><td>Não, no modelo sob demanda</td><td>O volume é irregular?</td></tr></tbody></table></div>
+<p>Esse quadro muda decisões. Colocar funções Lambda dentro da VPC para acessar o banco pode exigir um NAT só para que elas alcancem outros serviços, e o NAT custa mais que as funções. Uma saída é deixar <strong>fora</strong> da VPC as funções que só enviam mensagens, entregando a elas o conteúdo já pronto.</p>
+<div class="ah-callout ah-callout-warn mt-5"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>Barato não é o único critério</strong> Remover o balanceador economiza, mas a publicação passa a derrubar o serviço por alguns segundos. Registre a troca em uma decisão de arquitetura (ADR) para que ela seja consciente.</div></div></div></section>
+<section id="4-gatilhos-em-vez-de-adivinhacao" data-toc="4. Gatilhos em vez de adivinhação" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-gauge text-emerald-400 mr-2"></i>4. Gatilhos em vez de adivinhação</h2><div class="ah-prose"><p>A equipe estimou que a arquitetura "ideal", com balanceador, cache e banco maior, quase dobraria a conta. Com poucos clientes, decidiu adiar. Adiar é legítimo quando a decisão tem <strong>condições escritas de reabertura</strong>:</p>
+<div class="overflow-x-auto ah-card mt-4"><table class="ah-table"><thead><tr><th>Gatilho</th><th>Medida</th><th>Ação</th></tr></thead><tbody><tr><td>Memória</td><td>Uso acima de 80% por uma semana</td><td>Máquina maior</td></tr><tr><td>Banco</td><td>Conexões acima de 70% do limite no pico</td><td>Revisar o <em>pool</em> e depois a classe</td></tr><tr><td>Comercial</td><td>Cinco clientes novos confirmados</td><td>Balanceador e segunda máquina</td></tr><tr><td>Contrato</td><td>Cláusula de publicação sem parada</td><td>Balanceador, mesmo com poucos clientes</td></tr></tbody></table></div>
+<p>Enquanto isso, a equipe fez o que custa quase nada: orçamento com alertas, retenção de imagens, disco um pouco maior, logs estruturados e permissões mais restritas.</p>
+<div class="ah-callout ah-callout-info mt-5"><i class="fa-solid fa-circle-info"></i><div><strong>Medir pode encerrar a discussão</strong> Em uma proposta de trocar o banco relacional por DynamoDB "por desempenho", a medição mostrou o banco ocupado em uma fração mínima do tempo. A troca ainda poderia se justificar por outros motivos, mas não por esse.</div></div>
+<div class="ah-quiz ah-card p-5 mt-4" data-answer="1"><p class="ah-quiz-q text-sm text-white font-semibold mb-3"><span class="ah-badge ah-badge-slate mr-2">CP-20-03</span>O que torna saudável a decisão de adiar um gasto de infraestrutura?</p><button class="ah-quiz-opt">A promessa de rever quando houver tempo.</button><button class="ah-quiz-opt">Gatilhos mensuráveis e registrados, com alguém responsável por acompanhá-los.</button><button class="ah-quiz-opt">A concordância de todos em uma reunião.</button><button class="ah-quiz-opt">O fato de o sistema nunca ter caído.</button><p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Sem gatilho, adiar vira esquecer. Com ele, a própria métrica reabre a decisão.</p></div></div></section>
+<section id="5-onde-o-dado-deve-morar" data-toc="5. Onde o dado deve morar" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-boxes-stacked text-emerald-400 mr-2"></i>5. Onde o dado deve morar</h2><div class="ah-prose"><p>Trilhas de acesso crescem com o uso e quase nunca são lidas. Guardá-las no banco relacional consome o armazenamento mais caro e deixa o backup mais pesado. Um desenho comum é gravar lotes no S3 e consultar com o Athena quando preciso.</p>
+<p>A migração segura tem três modos, controlados por configuração:</p>
+<ol><li><code>banco</code>: comportamento atual.</li><li><code>dual</code>: grava nos dois destinos e compara as contagens.</li><li><code>s3</code>: grava só no novo destino, com retorno automático ao banco se ele falhar.</li></ol>
+<p>Organize as chaves por data, como <code>trilha/ano=2030/mes=05/dia=10/</code>. O Athena cobra pelos dados lidos, e a partição evita ler o ano inteiro para responder sobre um dia. Muitos arquivos minúsculos têm custo próprio de requisições, por isso agrupe antes de gravar.</p></div></section>
+<section id="6-laboratorio-encontre-a-acao-cara" data-toc="6. Laboratório: encontre a ação cara" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-emerald-400 mr-2"></i>6. Laboratório: encontre a ação cara</h2><div class="ah-prose"><ol><li>Escolha uma tela do seu projeto e abra a aba <strong>Rede</strong> do navegador.</li><li>Faça uma ação simples, como salvar ou marcar como lido. Anote quantos pedidos saíram e quantos KB voltaram.</li><li>Multiplique os registros por cem, com dados gerados, e repita.</li><li>Compare. O que cresceu junto com os dados é candidato a correção.</li><li>Escreva o teste que trava o novo limite.</li></ol>
+<div class="ah-card p-5 mt-4"><p class="text-sm text-white font-semibold mb-2"><span class="ah-badge ah-badge-slate mr-2">CP-20-E1</span>Exercício · dificuldade 2/3</p><div class="ah-prose"><p>Um sistema processa 40.000 documentos por mês e gasta US$ 900: US$ 300 fixos e US$ 600 variáveis. Qual é o custo por documento hoje e com 120.000 documentos, se nada mudar no código? O que essa conta ensina?</p></div><details class="mt-3"><summary class="cursor-pointer text-sm text-emerald-300 font-semibold">Ver gabarito</summary><div class="ah-prose mt-3"><p>Hoje: 900 / 40.000 = US$ 0,0225. O variável por documento é 600 / 40.000 = US$ 0,015. Com 120.000: 300 + 120.000 × 0,015 = US$ 2.100, ou US$ 0,0175 por documento. O custo unitário cai porque o fixo se dilui, mas não passa de US$ 0,015 para baixo. A partir daí, só reduzir o trabalho por documento melhora a margem.</p></div></details></div>
+<div class="ah-card p-5 mt-4"><p class="text-sm text-white font-semibold mb-2"><span class="ah-badge ah-badge-slate mr-2">CP-20-E2</span>Exercício · dificuldade 3/3</p><div class="ah-prose"><p>Um assistente responde a dúvidas de usuários com um modelo de linguagem. Metade das perguntas se repete. Projete uma cascata e diga qual erro é mais grave: responder uma pergunta com o texto pronto errado ou enviar ao modelo uma pergunta que tinha texto pronto?</p></div><details class="mt-3"><summary class="cursor-pointer text-sm text-emerald-300 font-semibold">Ver gabarito</summary><div class="ah-prose mt-3"><p>Cascata: resposta aprovada, depois trecho literal dos documentos com citação, depois modelo. O reconhecimento deve exigir alta correspondência. O falso positivo, texto pronto errado, é mais grave: entrega informação incorreta com aparência de oficial. O falso negativo só custa uma chamada a mais. Portanto o limiar deve ser ajustado para recusar na dúvida. A resposta completa inclui um conjunto de perguntas de teste e a contagem de acertos de cada nível.</p></div></details></div></div></section>
+<section id="7-no-mercado-de-trabalho" data-toc="7. No mercado de trabalho" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-briefcase text-emerald-400 mr-2"></i>7. No mercado de trabalho</h2><div class="ah-prose"><p>FinOps virou uma função própria em muitas empresas, mas quem escreve a consulta define boa parte da conta. Saber dizer "esta mudança reduz de mil leituras para uma" é um argumento forte em revisão de código e em entrevista. A trilha de custos do AWS Well-Architected também aparece nas certificações.</p>
+<p><strong>Para pesquisar:</strong> <em>unit economics</em>, AWS Budgets, Cost Anomaly Detection, <em>cost allocation tags</em>, <em>single-table design</em>, <em>right-sizing</em>, <em>semantic cache</em>.</p></div></section>
+<section id="resumo-da-aula" data-toc="Resumo da aula" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-square-check text-emerald-400 mr-2"></i>Resumo da aula</h2><div class="ah-prose"><ul><li>Procure a ação cujo custo cresce com o tamanho do cliente.</li><li>Filtrar depois de ler não economiza leitura.</li><li>Em serviço cobrado por uso, evite a chamada antes de otimizar a chamada, e imponha uma cota.</li><li>Liste o que cobra parado antes de desenhar.</li><li>Adie com gatilhos escritos. Meça antes de migrar.</li></ul></div></section>
+<section id="referencias" data-toc="Referências" class="ah-card p-6 sm:p-8 ah-reveal"><h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-emerald-400 mr-2"></i>Referências</h2><div class="ah-prose"><p><strong>Livros</strong></p>
+<ul><li>STORMENT, J. R.; FULLER, M. <em>Cloud FinOps</em>. 2. ed. Sebastopol: O'Reilly, 2023.</li><li>KLEPPMANN, M. <em>Designing Data-Intensive Applications</em>. Sebastopol: O'Reilly, 2017.</li></ul>
+<p><strong>Prática e mercado</strong></p>
+<ul><li>AWS. <em>Expressões de filtro na Query do DynamoDB</em>. <a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.FilterExpression.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">docs.aws.amazon.com</a></li><li>AWS. <em>Consumo de leitura e gravação no DynamoDB</em>. <a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/read-write-operations.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">docs.aws.amazon.com</a></li><li>AWS. <em>Preços do Amazon Textract</em>. <a href="https://aws.amazon.com/textract/pricing/" target="_blank" rel="noopener" class="text-sky-400 hover:underline">aws.amazon.com/textract/pricing</a></li><li>AWS. <em>Gerenciar custos com o AWS Budgets</em>. <a href="https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">docs.aws.amazon.com</a></li><li>AWS. <em>Pilar de otimização de custos</em>. <a href="https://docs.aws.amazon.com/wellarchitected/latest/framework/cost-optimization.html" target="_blank" rel="noopener" class="text-sky-400 hover:underline">docs.aws.amazon.com</a></li><li>FINOPS FOUNDATION. <em>FinOps principles</em>. <a href="https://www.finops.org/framework/principles/" target="_blank" rel="noopener" class="text-sky-400 hover:underline">finops.org</a></li></ul></div></section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+</body>
+</html>

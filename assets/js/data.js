@@ -313,68 +313,82 @@ const AH_DATA = {
     {
       id: 'dsa',
       slug: 'design-system-aws',
-      nome: 'Design System em AWS',
-      curto: 'Design System AWS',
+      nome: 'AWS na Prática',
+      curto: 'AWS na Prática',
       icone: 'fa-cubes',
       cor: 'orange',
       corHex: '#f97316',
+      trilhas: [
+        { id: 'ds', nome: 'Design System', icone: 'fa-palette', cor: '#fb923c',
+          descricao: 'Tokens, componentes acessíveis, distribuição de pacotes, performance e adoção pela equipe, até o projeto integrador.' },
+        { id: 'aws', nome: 'Fundamentos e arquitetura AWS', icone: 'fa-cloud', cor: '#38bdf8',
+          descricao: 'Hospedagem, redes, bancos, serverless, entrega contínua, segurança, observabilidade e a preparação para as certificações.' },
+        { id: 'casos', nome: 'Casos práticos', icone: 'fa-truck-medical', cor: '#f87171',
+          descricao: 'Problemas de operação resolvidos passo a passo: incidentes investigados com método e contas de nuvem explicadas por ação.' }
+      ],
       descricao:
-        'Do fundamento de um design system à operação na AWS: tokens e componentes acessíveis, hospedagem em S3 e CloudFront, pacotes no CodeArtifact, pipelines com OIDC, infraestrutura em CDK e a preparação para as certificações AWS.',
+        'Projetar, publicar e operar na AWS: um design system de ponta a ponta, os serviços e a arquitetura que sustentam uma aplicação (S3, CloudFront, VPC, Lambda, CDK, OIDC), a preparação para as certificações e casos práticos de incidentes e de custos.',
       topicos: [
-        { id: '01-design-system-fundamentos', titulo: 'Design Systems: fundamentos, hierarquia atômica e governança', icone: 'fa-layer-group',
+        { id: '01-design-system-fundamentos', trilha: 'ds', titulo: 'Design Systems: fundamentos, hierarquia atômica e governança', icone: 'fa-layer-group',
           resumo: 'O que é um design system, por que ele existe, a hierarquia de Brad Frost e como um time o governa.',
           tags: ['Fundamentos', 'Atomic Design', 'Governança'], nivel: 'Introdutório', minutos: 40 },
-        { id: '02-design-tokens', titulo: 'Design Tokens: primitivos, semântica e Style Dictionary', icone: 'fa-palette',
+        { id: '02-design-tokens', trilha: 'ds', titulo: 'Design Tokens: primitivos, semântica e Style Dictionary', icone: 'fa-palette',
           resumo: 'Como tokens em JSON viram variáveis CSS, Swift e XML, com temas claro e escuro sem reescrever componentes.',
           tags: ['Tokens', 'Style Dictionary', 'Temas'], nivel: 'Intermediário', minutos: 35 },
-        { id: '03-componentes-acessibilidade', titulo: 'Componentes, acessibilidade (WCAG) e Storybook', icone: 'fa-universal-access',
+        { id: '03-componentes-acessibilidade', trilha: 'ds', titulo: 'Componentes, acessibilidade (WCAG) e Storybook', icone: 'fa-universal-access',
           resumo: 'API de componentes, variantes, padrões ARIA, critérios WCAG 2.2 e documentação viva no Storybook.',
           tags: ['Componentes', 'WCAG', 'Storybook'], nivel: 'Intermediário', minutos: 40 },
-        { id: '04-cdn-s3-cloudfront', titulo: 'Hospedagem: S3, CloudFront, OAC e Route 53', icone: 'fa-cloud',
+        { id: '04-cdn-s3-cloudfront', trilha: 'aws', titulo: 'Hospedagem: S3, CloudFront, OAC e Route 53', icone: 'fa-cloud',
           resumo: 'Publicar a documentação com bucket privado, distribuição global, cache, certificado e domínio próprio.',
           tags: ['S3', 'CloudFront', 'OAC'], nivel: 'Intermediário', minutos: 40 },
-        { id: '05-distribuicao-codeartifact', titulo: 'Distribuição de pacotes com CodeArtifact e versionamento semântico', icone: 'fa-box-archive',
+        { id: '05-distribuicao-codeartifact', trilha: 'ds', titulo: 'Distribuição de pacotes com CodeArtifact e versionamento semântico', icone: 'fa-box-archive',
           resumo: 'Publicar o pacote npm num repositório privado, versionar com SemVer e entender quando uma mudança quebra o consumidor.',
           tags: ['CodeArtifact', 'SemVer', 'npm'], nivel: 'Intermediário', minutos: 35 },
-        { id: '06-cicd-github-actions-oidc', titulo: 'CI/CD com GitHub Actions, OIDC e testes visuais', icone: 'fa-rotate',
+        { id: '06-cicd-github-actions-oidc', trilha: 'aws', titulo: 'CI/CD com GitHub Actions, OIDC e testes visuais', icone: 'fa-rotate',
           resumo: 'Pipeline de lint, testes, build, teste visual e promoção com aprovação, sem chaves de longa duração.',
           tags: ['CI/CD', 'OIDC', 'Testes visuais'], nivel: 'Avançado', minutos: 45 },
-        { id: '07-infraestrutura-cdk', titulo: 'Infraestrutura como código com AWS CDK (TypeScript)', icone: 'fa-code',
+        { id: '07-infraestrutura-cdk', trilha: 'aws', titulo: 'Infraestrutura como código com AWS CDK (TypeScript)', icone: 'fa-code',
           resumo: 'Descrever bucket, distribuição e política em TypeScript, gerar o template CloudFormation e aplicar com segurança.',
           tags: ['CDK', 'IaC', 'CloudFormation'], nivel: 'Avançado', minutos: 45 },
-        { id: '08-seguranca-custos-governanca', titulo: 'Segurança, custos e governança: WAF, IAM, Budgets e Well-Architected', icone: 'fa-shield-halved',
+        { id: '08-seguranca-custos-governanca', trilha: 'aws', titulo: 'Segurança, custos e governança: WAF, IAM, Budgets e Well-Architected', icone: 'fa-shield-halved',
           resumo: 'Mínimo privilégio, proteção de borda com WAF, alarmes de custo e os seis pilares do Well-Architected.',
           tags: ['IAM', 'WAF', 'Custos'], nivel: 'Avançado', minutos: 40 },
-        { id: '09-certificacao-aws', titulo: 'Preparação para certificações AWS: domínios, serviços e simulado', icone: 'fa-certificate',
+        { id: '09-certificacao-aws', trilha: 'aws', titulo: 'Preparação para certificações AWS: domínios, serviços e simulado', icone: 'fa-certificate',
           resumo: 'Mapa dos domínios de CLF-C02, SAA-C03 e DVA-C03, serviços que mais caem e um simulado comentado.',
           tags: ['Certificação', 'CLF-C02', 'SAA-C03', 'DVA-C03'], nivel: 'Certificação', minutos: 50 },
-        { id: '10-redes-vpc', titulo: 'Redes na AWS: VPC, sub-redes, segurança de rede e endpoints', icone: 'fa-network-wired',
+        { id: '10-redes-vpc', trilha: 'aws', titulo: 'Redes na AWS: VPC, sub-redes, segurança de rede e endpoints', icone: 'fa-network-wired',
           resumo: 'Sub-redes públicas e privadas, Internet Gateway, NAT, Security Groups, NACLs e endpoints para S3 sem sair da rede AWS.',
           tags: ['VPC', 'Redes', 'Segurança'], nivel: 'Intermediário', minutos: 50 },
-        { id: '11-armazenamento-bancos', titulo: 'Armazenamento e bancos de dados: S3, DynamoDB e RDS', icone: 'fa-database',
+        { id: '11-armazenamento-bancos', trilha: 'aws', titulo: 'Armazenamento e bancos de dados: S3, DynamoDB e RDS', icone: 'fa-database',
           resumo: 'Classes do S3 e ciclo de vida, modelagem de chaves no DynamoDB e a diferença entre Multi-AZ e réplica de leitura no RDS.',
           tags: ['S3', 'DynamoDB', 'RDS'], nivel: 'Intermediário', minutos: 50 },
-        { id: '12-serverless', titulo: 'Computação serverless: Lambda, API Gateway e eventos', icone: 'fa-bolt',
+        { id: '12-serverless', trilha: 'aws', titulo: 'Computação serverless: Lambda, API Gateway e eventos', icone: 'fa-bolt',
           resumo: 'Como uma função Lambda recebe eventos, o efeito do cold start, idempotência, filas de erro e quando serverless é a escolha certa.',
           tags: ['Lambda', 'API Gateway', 'EventBridge'], nivel: 'Intermediário', minutos: 45 },
-        { id: '13-observabilidade', titulo: 'Observabilidade e operação: métricas, logs, alarmes e SLO', icone: 'fa-chart-line',
-          resumo: 'Os três pilares da observabilidade, SLI e SLO com orçamento de erro, alarmes bem calibrados e runbooks que resolvem incidentes.',
-          tags: ['CloudWatch', 'SLO', 'Runbook'], nivel: 'Avançado', minutos: 45 },
-        { id: '14-performance-frontend', titulo: 'Performance de frontend: Core Web Vitals e medição real', icone: 'fa-gauge-high',
+        { id: '13-observabilidade', trilha: 'aws', titulo: 'Observabilidade e operação: métricas, logs, alarmes e SLO', icone: 'fa-chart-line',
+          resumo: 'Os três pilares da observabilidade, SLI e SLO com orçamento de erro, escolha de ferramentas com Grafana e OpenTelemetry, alarmes calibrados, runbooks e argumentação técnica entre equipes.',
+          tags: ['CloudWatch', 'Grafana', 'SLO', 'Runbook'], nivel: 'Avançado', minutos: 55 },
+        { id: '14-performance-frontend', trilha: 'ds', titulo: 'Performance de frontend: Core Web Vitals e medição real', icone: 'fa-gauge-high',
           resumo: 'LCP, INP e CLS, divisão de código por rota, cache de arquivos com hash e medição com dados de usuários reais.',
           tags: ['Core Web Vitals', 'RUM', 'Bundle'], nivel: 'Avançado', minutos: 40 },
-        { id: '15-governanca-adocao-equipe', titulo: 'Governança, adoção e trabalho em equipe', icone: 'fa-people-group',
+        { id: '15-governanca-adocao-equipe', trilha: 'ds', titulo: 'Governança, adoção e trabalho em equipe', icone: 'fa-people-group',
           resumo: 'Donos por área com CODEOWNERS, fluxo de contribuição, métricas de adoção, comunicação com produtos e a carreira em design system.',
           tags: ['Governança', 'Adoção', 'Equipe'], nivel: 'Avançado', minutos: 40 },
-        { id: '16-projeto-integrador', titulo: 'Projeto integrador: um design system de ponta a ponta', icone: 'fa-flag-checkered',
+        { id: '16-projeto-integrador', trilha: 'ds', titulo: 'Projeto integrador: um design system de ponta a ponta', icone: 'fa-flag-checkered',
           resumo: 'Roteiro de entrega que junta tokens, componentes, hospedagem, pipeline e operação, com rubrica de avaliação e checklist final.',
           tags: ['Projeto', 'Rubrica', 'Portfólio'], nivel: 'Certificação', minutos: 60 },
-        { id: '17-well-architected', titulo: 'Well-Architected Framework: os seis pilares de forma simples', icone: 'fa-house-circle-check',
+        { id: '17-well-architected', trilha: 'aws', titulo: 'Well-Architected Framework: os seis pilares de forma simples', icone: 'fa-house-circle-check',
           resumo: 'Um guia de revisão de arquiteturas na AWS: os seis pilares explicados por analogia, o ciclo de revisão, os trade-offs e casos reais.',
           tags: ['Well-Architected', 'Pilares', 'Trade-offs'], nivel: 'Introdutório', minutos: 45 },
-        { id: '18-padroes-corporativos-aws', titulo: 'Padrões corporativos e problemas resolvidos com AWS', icone: 'fa-puzzle-piece',
+        { id: '18-padroes-corporativos-aws', trilha: 'aws', titulo: 'Padrões corporativos e problemas resolvidos com AWS', icone: 'fa-puzzle-piece',
           resumo: 'Catálogo de padrões de integração e de nuvem (migração incremental, saga, publicação e assinatura, disjuntor, cache) e os problemas reais que cada um resolve na AWS.',
-          tags: ['Padrões', 'Integração', 'Resiliência'], nivel: 'Avançado', minutos: 55 }
+          tags: ['Padrões', 'Integração', 'Resiliência'], nivel: 'Avançado', minutos: 55 },
+        { id: '19-incidentes-aws', trilha: 'casos', titulo: 'Incidentes na AWS: investigar, corrigir e escrever o post-mortem', icone: 'fa-truck-medical',
+          resumo: 'Disco cheio, reinício em laço, memória insuficiente, endpoint de S3, confiança OIDC e IP que mudou: seis incidentes investigados com método.',
+          tags: ['Incidentes', 'Post-mortem', 'Triagem'], nivel: 'Avançado', minutos: 60 },
+        { id: '20-custos-estudo-de-caso', trilha: 'casos', titulo: 'Custos na AWS: estudo de caso da ação pequena que ficou cara', icone: 'fa-coins',
+          resumo: 'Custo por ação, leituras repetidas no DynamoDB, OCR por câmera, custos fixos escondidos e gatilhos objetivos para crescer.',
+          tags: ['FinOps', 'DynamoDB', 'Custo unitário'], nivel: 'Avançado', minutos: 50 }
       ]
     },
     {
@@ -391,7 +405,9 @@ const AH_DATA = {
         { id: 'sql', nome: 'SQL: do básico ao intermediário', icone: 'fa-terminal', cor: '#60a5fa',
           descricao: 'Definir tabelas, consultar, alterar dados e combinar tabelas com junções, subconsultas e CTEs.' },
         { id: 'avancado', nome: 'SQL Avançado', icone: 'fa-graduation-cap', cor: '#f0abfc',
-          descricao: 'Funções de janela, consultas recursivas, otimização com índices e transações sob concorrência.' }
+          descricao: 'Funções de janela, consultas recursivas, otimização com índices e transações sob concorrência.' },
+        { id: 'producao', nome: 'Banco de dados em produção', icone: 'fa-server', cor: '#fb7185',
+          descricao: 'O que muda com dados reais: consultas que perdem linhas, reservas simultâneas, migrações sem parada e isolamento entre clientes.' }
       ],
       descricao:
         'Como projetar um banco de dados relacional e consultá-lo com SQL: do diagrama entidade-relacionamento às consultas com janelas, recursão e índices. Todos os exemplos rodam de verdade no navegador, sobre o mesmo banco de uma loja virtual.',
@@ -455,7 +471,16 @@ const AH_DATA = {
         { id: '15-transacoes-isolamento', titulo: 'Transações, isolamento e concorrência', icone: 'fa-user-lock',
           resumo: 'Anomalias como leitura suja, não repetível e fantasma, os níveis de isolamento e o que cada um garante.',
           trilha: 'avancado',
-          tags: ['Isolamento', 'Anomalias', 'Concorrência'], nivel: 'Avançado', minutos: 35 }
+          tags: ['Isolamento', 'Anomalias', 'Concorrência'], nivel: 'Avançado', minutos: 35 },
+        { id: '16-sql-em-producao', trilha: 'producao', titulo: 'SQL em produção: paginação, busca, contagem, fuso e plano de execução', icone: 'fa-database',
+          resumo: 'Linhas que somem na paginação, busca que esconde o resultado certo, contagem feita na aplicação e relatório com o dia errado.',
+          tags: ['Paginação', 'EXPLAIN', 'Fuso horário'], nivel: 'Avançado', minutos: 55 },
+        { id: '17-concorrencia-na-pratica', trilha: 'producao', titulo: 'Concorrência na prática: reservas, travas, versões e idempotência', icone: 'fa-user-lock',
+          resumo: 'Impedir que duas pessoas reservem o mesmo horário, que uma aprovação apague um cancelamento e que um reenvio cobre duas vezes.',
+          tags: ['Concorrência', 'Trava', 'Idempotência'], nivel: 'Avançado', minutos: 55 },
+        { id: '18-migracoes-multicliente', trilha: 'producao', titulo: 'Banco em evolução: migrações sem parada e dados de vários clientes', icone: 'fa-code-branch',
+          resumo: 'Mudar o esquema com o sistema no ar, conferir a ordem entre banco e aplicação e impedir que um cliente veja dados de outro.',
+          tags: ['Migração', 'Multicliente', 'Expandir e contrair'], nivel: 'Avançado', minutos: 50 }
       ]
     },
     {
@@ -589,7 +614,10 @@ const AH_DATA = {
         { id: '13-erros-frequentes-conceitos', titulo: 'Erros frequentes e conceitos do dia a dia: o que dá errado e como resolver', icone: 'fa-bug',
           resumo: 'Coletânea dos erros mais comuns de Python, lógica, números, codificação, concorrência, banco, Git e segurança, com causa e correção, e o método para investigar um erro novo.',
           trilha: 'prog',
-          tags: ['Erros', 'Depuração', 'Conceitos'], nivel: 'Fundamental', minutos: 75 }
+          tags: ['Erros', 'Depuração', 'Conceitos'], nivel: 'Fundamental', minutos: 75 },
+        { id: '14-investigacao-de-bugs', trilha: 'prog', titulo: 'Investigação de bugs: do sintoma à causa raiz, com dez casos', icone: 'fa-magnifying-glass',
+          resumo: 'Um método para investigar defeitos e dez casos comentados: situação calculada, erro decidido pelo texto, falha engolida, teste instável e outros.',
+          tags: ['Bugs', 'Causa raiz', 'Depuração'], nivel: 'Avançado', minutos: 70 }
       ]
     },
     {
@@ -954,7 +982,10 @@ const AH_DATA = {
           tags: ['AWS', 'Bedrock', 'Governança'], nivel: 'Intermediário', minutos: 60 },
         { id: '08-agentes-de-ia', titulo: 'Parte 8 · Agentes de IA: como funcionam e como ganham autonomia', icone: 'fa-robot',
           resumo: 'O que é um agente em LLM, o laço pensar-agir-observar, ferramentas e MCP, fluxos antes de agentes, vantagens e desvantagens com pesquisa (ReAct, SWE-agent, τ-bench, METR), níveis de autonomia, tríade letal e um agente configurado com guardas.',
-          tags: ['Agentes', 'Autonomia', 'Pesquisa'], nivel: 'Intermediário', minutos: 90 }
+          tags: ['Agentes', 'Autonomia', 'Pesquisa'], nivel: 'Intermediário', minutos: 90 },
+        { id: '09-memoria-grafos-contexto', titulo: 'Parte 9 · Memória de IA, grafos de dependência e engenharia de contexto', icone: 'fa-diagram-project',
+          resumo: 'Por que prompts gigantes falham (context rot e lost-in-the-middle), fonte única de verdade em 3 camadas, indexação determinística (RouteTrie, SQLite FTS5/BM25, BFS anti-vazamento), compactação por string interning, visualização arquitetural (ELKjs Sugiyama × Force-Directed), publicação privada na borda AWS (S3 OAC + CloudFront Function + KeyValueStore) e skills reutilizáveis.',
+          tags: ['Contexto', 'Grafos', 'FTS5', 'ELKjs'], nivel: 'Avançado', minutos: 90 }
       ]
     },
     {
@@ -1048,13 +1079,13 @@ const AH_DATA = {
     {
       id: 'arq',
       slug: 'arquitetura-sistemas',
-      nome: 'Arquitetura de Sistemas',
+      nome: 'Arquitetura de Sistemas e System Design',
       curto: 'Arquitetura',
       icone: 'fa-sitemap',
       cor: 'violet',
       corHex: '#8b5cf6',
       descricao:
-        'Os conceitos que sustentam sistemas de grande escala: mensageria e streaming (Kafka e Kinesis), modelagem relacional e normalização, armazenamento por linhas e por colunas, NoSQL, o teorema CAP, escalabilidade, event sourcing e CQRS.',
+        'Os conceitos que sustentam sistemas de grande escala: mensageria e streaming (Kafka e Kinesis), modelagem relacional e normalização, armazenamento por linhas e por colunas, NoSQL, o teorema CAP, escalabilidade, event sourcing e CQRS. Fecha com um estudo de caso de System Design, do requisito ao diagrama, e com a resiliência aplicada a falhas reais.',
       topicos: [
         { id: '01-mensageria-filas', titulo: 'Mensageria: filas, publicação e assinatura, entrega garantida', icone: 'fa-envelope',
           resumo: 'Por que sistemas se comunicam por mensagens, a diferença entre fila e tópico, e o que significa entrega pelo menos uma vez.',
@@ -1079,7 +1110,13 @@ const AH_DATA = {
           tags: ['Escalabilidade', 'Balanceamento', 'Sharding'], nivel: 'Intermediário', minutos: 45 },
         { id: '08-event-sourcing-cqrs', titulo: 'Event sourcing e CQRS', icone: 'fa-clock-rotate-left',
           resumo: 'Guardar o histórico de eventos em vez do estado atual, separar leitura de escrita e reconstruir visões a partir do log.',
-          tags: ['Event sourcing', 'CQRS', 'Projeções'], nivel: 'Avançado', minutos: 50 }
+          tags: ['Event sourcing', 'CQRS', 'Projeções'], nivel: 'Avançado', minutos: 50 },
+        { id: '09-estudo-caso-system-design', titulo: 'Estudo de caso de System Design: agenda para muitas clínicas', icone: 'fa-compass-drafting',
+          resumo: 'Do requisito ao diagrama: perguntas, estimativas, contexto, contêineres, sequência, estados, dados e implantação, com decisões registradas.',
+          tags: ['System Design', 'Diagramas', 'C4', 'ADR'], nivel: 'Avançado', minutos: 65 },
+        { id: '10-resiliencia-na-pratica', titulo: 'Resiliência na prática: quedas, filas, limites, cache e modo offline', icone: 'fa-shield-heart',
+          resumo: 'O que acontece quando uma parte do sistema para: tempo limite, fila limitada, limite por IP atrás de CDN, cache por cliente e operação sem internet.',
+          tags: ['Resiliência', 'Offline', 'Limite de taxa'], nivel: 'Avançado', minutos: 55 }
       ]
     },
     {
