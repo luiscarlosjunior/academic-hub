@@ -69,12 +69,7 @@
     /* ------------------------ Numeração por trilha ------------------- */
     const trilhas = d.trilhas || null;
     const numero = {};
-    const contaTrilha = {};
-    d.topicos.forEach(t => {
-      const k = t.trilha || '_';
-      contaTrilha[k] = (contaTrilha[k] || 0) + 1;
-      numero[t.id] = contaTrilha[k];
-    });
+    d.topicos.forEach(t => { numero[t.id] = AH.numeroTopico(d, t); });
 
     /* ----------------------------- Estado --------------------------- */
     const abas = document.getElementById('ah-trilhas');

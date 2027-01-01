@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A pilha de execução e os registros de ativação · Compiladores · AcademicHub</title>
+<meta name="description" content="Ambiente de execução: organização da memória, registros de ativação, sequência de chamada e retorno, acesso a nomes não locais, closures e passagem de parâmetros.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/17-registros-de-ativacao">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-layer-group text-fuchsia-400 mr-2"></i>O que o programa precisa ter à mão enquanto roda</h2>
+<div class="ah-prose">
+<p>Até aqui, o compilador trabalhou com nomes. A máquina só conhece <strong>endereços</strong>. Onde fica a variável <code>n</code> de uma função recursiva, se ela existe em vinte cópias ao mesmo tempo?</p>
+<p>Não pode ser um endereço fixo. A resposta é uma convenção de memória combinada entre o compilador e o sistema: o <strong>ambiente de execução</strong>. Entendê-la explica recursão, estouro de pilha, <em>closures</em> e boa parte das falhas de segurança em C.</p>
+</div>
+</section>
+
+<section id="memoria" data-toc="O mapa da memória" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-map text-sky-400 mr-2"></i>O mapa da memória de um programa</h2>
+<pre class="ah-code my-4"><code>endereços baixos   ┌─────────────────────┐
+                   │ código              │  as instruções; não muda
+                   ├─────────────────────┤
+                   │ dados estáticos     │  globais e textos fixos
+                   ├─────────────────────┤
+                   │ heap                │  o que vive sem hora para acabar
+                   │        ↓            │
+                   │                     │  espaço livre
+                   │        ↑            │
+                   │ pilha               │  o que vive enquanto a função roda
+endereços altos    └─────────────────────┘</code></pre>
+<div class="ah-prose">
+<p>Cada região responde a uma pergunta: <strong>por quanto tempo</strong> este dado precisa existir?</p>
+<ul><li>Durante o programa inteiro: <strong>estático</strong>.</li><li>Enquanto a função está ativa: <strong>pilha</strong>.</li><li>Até alguém decidir, ou ninguém mais usar: <strong>heap</strong> (tópico 18).</li></ul>
+</div>
+</section>
+
+<section id="registro" data-toc="O registro de ativação" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-id-card text-emerald-400 mr-2"></i>O registro de ativação</h2>
+<div class="ah-prose">
+<p>Cada <strong>chamada</strong> (e não cada função) recebe um bloco na pilha: o <strong>registro de ativação</strong>, ou <em>frame</em>. Ele guarda tudo o que pertence àquela execução:</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Campo</th><th>Para que serve</th></tr></thead><tbody><tr><td>argumentos</td><td>os valores que quem chamou passou</td></tr><tr><td>endereço de retorno</td><td>em que instrução continuar depois</td></tr><tr><td>elo de controle</td><td>onde começa o registro de quem chamou</td></tr><tr><td>elo de acesso</td><td>onde estão as variáveis da função que contém esta, se houver</td></tr><tr><td>registradores salvos</td><td>para devolvê-los como estavam</td></tr><tr><td>variáveis locais</td><td></td></tr><tr><td>temporários</td><td>o que não coube em registradores</td></tr></tbody></table></div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> Pense em fichas empilhadas na mesa. Cada tarefa interrompida fica embaixo, com as suas anotações. Só a de cima está em andamento. Ao terminá-la, você joga a ficha fora e retoma a de baixo, exatamente de onde parou.</div></div>
+<div class="ah-prose">
+<p>A pilha serve porque chamadas <strong>se aninham</strong>: quem foi chamado por último termina primeiro. É a estrutura de pilha de estruturas de dados, mantida pelo processador.</p>
+</div>
+<div id="lab-pilha" class="my-4"></div>
+<div class="ah-prose">
+<p>Mude o argumento para 5 e conte os registros no momento mais profundo. Depois troque o programa por um com <code>fib</code> e observe que a pilha <strong>sobe e desce</strong> várias vezes: a altura máxima é pequena, embora o número total de chamadas seja enorme.</p>
+</div>
+</section>
+
+<section id="endereco" data-toc="Endereço = base + distância" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-ruler text-amber-400 mr-2"></i>Como achar uma variável</h2>
+<div class="ah-prose">
+<p>O compilador não sabe em que endereço o registro vai cair. Sabe a <strong>distância</strong> de cada campo até um ponto fixo dele. Um registrador, o <strong>FP</strong> (<em>frame pointer</em>), guarda o endereço desse ponto durante a execução.</p>
+</div>
+<pre class="ah-code my-4"><code>int media(int a, int b) {        a      está em FP + 16
+    int soma;                    b      está em FP + 24
+    soma = a + b;                soma   está em FP - 8
+    return soma / 2;
+}</code></pre>
+<div class="ah-prose">
+<p>Assim, <code>soma = a + b</code> vira "carregue de FP+16, some com o que está em FP+24, grave em FP-8". As distâncias são <strong>constantes</strong> conhecidas ao compilar. Só o FP muda a cada chamada, e é por isso que a mesma função serve para vinte ativações simultâneas.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> As convenções reais (chamadas de ABI) passam os primeiros argumentos em <strong>registradores</strong>. Em x86-64 no Linux, são seis. A pilha só recebe os que sobram. O princípio é o mesmo.</div></div>
+</section>
+
+<section id="sequencia" data-toc="Chamar e voltar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-right-left text-violet-400 mr-2"></i>A sequência de chamada e retorno</h2>
+<div class="ah-prose">
+<p>O trabalho é dividido entre quem chama e quem é chamado:</p>
+<ol><li><strong>Quem chama</strong> calcula os argumentos e os coloca no lugar combinado.</li><li>Grava o endereço de retorno e salta para a função (<code>call</code> faz os dois).</li><li><strong>Quem é chamado</strong> salva o FP antigo, aponta o FP para o novo registro e reserva espaço para as locais.</li><li>Executa o corpo.</li><li>Coloca o resultado no registrador combinado.</li><li>Desfaz o registro, restaura o FP e salta para o endereço de retorno (<code>ret</code>).</li><li><strong>Quem chamou</strong> pega o resultado e segue.</li></ol>
+<p>O código de entrada se chama <strong>prólogo</strong>, e o de saída, <strong>epílogo</strong>. Como existem uma vez por função e não uma vez por chamada, vale a pena deixar ali o máximo de trabalho: o programa fica menor.</p>
+<h3>Chamada de cauda</h3>
+<p>Se a última ação de uma função é chamar outra, o registro atual não serve para mais nada. Um bom compilador <strong>reaproveita</strong> o espaço, e a recursão vira laço. Scheme exige isso. Python e Java não fazem.</p>
+</div>
+</section>
+
+<section id="naolocais" data-toc="Variáveis de fora" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-link text-rose-400 mr-2"></i>Variáveis que não são minhas nem globais</h2>
+<pre class="ah-code my-4"><code>def externa():
+    total = 0
+    def soma(x):
+        nonlocal total          # de quem é esse total?
+        total += x
+    soma(5); soma(7)
+    return total</code></pre>
+<div class="ah-prose">
+<p><code>soma</code> usa uma variável de <code>externa</code>. O <strong>elo de acesso</strong> aponta para o registro mais recente da função que a contém no <strong>texto</strong>. Cuidado para não confundir:</p>
+<ul><li><strong>Elo de controle</strong>: quem me <strong>chamou</strong>. Serve para voltar.</li><li><strong>Elo de acesso</strong>: onde fui <strong>escrita</strong>. Serve para achar variáveis, pela regra do escopo estático (tópico 13).</li></ul>
+<h3>Closures</h3>
+<p>E se a função interna for <strong>devolvida</strong> e chamada depois que a externa terminou? O registro da externa já saiu da pilha! A solução é guardar as variáveis capturadas no <strong>heap</strong>, junto com o endereço do código. Esse par (código, ambiente) é a <em>closure</em>. É a razão de linguagens com funções de primeira classe precisarem de coletor de lixo.</p>
+</div>
+</section>
+
+<section id="parametros" data-toc="Passagem de parâmetros" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-arrow-right-to-bracket text-teal-400 mr-2"></i>O que exatamente é passado?</h2>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Modo</th><th>O que vai</th><th><code>troca(a, b)</code> funciona?</th></tr></thead><tbody><tr><td>por valor</td><td>uma cópia do valor</td><td>não</td></tr><tr><td>por referência</td><td>o endereço da variável</td><td>sim</td></tr><tr><td>por compartilhamento</td><td>uma cópia da <strong>referência</strong> ao objeto</td><td>não, mas dá para alterar o conteúdo</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>C usa o primeiro, e simula o segundo com ponteiros. C++ tem os dois. Java, Python e JavaScript usam o terceiro para objetos. É a origem da eterna discussão "Java passa por referência?". Não: passa por valor a <strong>referência</strong>. Alterar <code>lista.add(1)</code> é visto lá fora; reatribuir <code>lista = nova</code> não é.</p>
+</div>
+</section>
+
+<section id="estouro" data-toc="Estouro e ataque" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-bomb text-indigo-400 mr-2"></i>Estouro de pilha, nos dois sentidos</h2>
+<div class="ah-prose">
+<ul><li><strong>Pilha cheia</strong> (<em>stack overflow</em>): a recursão não termina ou é profunda demais. A pilha costuma ter de 1 a 8 MB.</li><li><strong>Vetor transbordado</strong> (<em>buffer overflow</em>): em C, escrever além do fim de um vetor local grava <strong>por cima</strong> do endereço de retorno. Um atacante escolhe para onde a função vai "voltar". Por décadas foi a falha mais explorada do mundo.</li></ul>
+<p>Os compiladores hoje inserem um valor secreto, o <strong>canário</strong>, entre as locais e o endereço de retorno, e o conferem antes de voltar. Se mudou, o programa é encerrado.</p>
+</div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Para <code>fat(4)</code> recursivo, quantos registros de <code>fat</code> existem no momento mais profundo? E para <code>fib(4)</code>, com <code>fib(0)</code> e <code>fib(1)</code> como casos base?</summary><div><div class="ah-prose">
+<p><code>fat</code>: um para cada valor de 4 a 1, se o caso base é 1: <strong>4</strong>. <code>fib(4)</code>: no ponto mais fundo, 4 → 3 → 2 → 1: também <strong>4</strong>. Mas <code>fib(4)</code> faz 9 chamadas ao todo, e <code>fat(4)</code> faz 4. A memória depende da <strong>profundidade</strong>; o tempo, do <strong>total</strong>.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Em uma função que devolve o endereço de uma variável local em C, o que acontece?</summary><div><div class="ah-prose">
+<p>O registro deixa de existir no retorno. O endereço aponta para memória que será reaproveitada pela próxima chamada. Pode parecer funcionar no primeiro teste e falhar depois. Os compiladores avisam. A correção é usar o heap (<code>malloc</code>) ou receber o endereço de quem chama.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. A função <code>h</code> está escrita dentro de <code>g</code>, que está dentro de <code>f</code>. <code>h</code> chama a si mesma três vezes. Para onde apontam o elo de controle e o de acesso da última ativação de <code>h</code>?</summary><div><div class="ah-prose">
+<p><strong>Controle</strong>: para a ativação anterior de <code>h</code>, que a chamou. <strong>Acesso</strong>: para a ativação de <code>g</code> que a contém. Todas as ativações de <code>h</code> têm o <strong>mesmo</strong> elo de acesso.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório, escreva uma função com dois parâmetros e recursão (por exemplo, o MDC de Euclides) e anote os valores em cada registro.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Em C, imprima o endereço de uma variável local em cada nível de uma recursão. Qual é o tamanho de cada registro? A pilha cresce para cima ou para baixo?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Compile <code>media</code> com <code>gcc -S -O0</code> e depois com <code>-O2</code>. Localize o prólogo. Por que ele some na segunda versão?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Descubra a profundidade máxima de recursão em Python, em Java e em C na sua máquina. Explique as diferenças.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Seções 7.1 a 7.3.</li>
+<li class="text-slate-300 leading-relaxed">NYSTROM, Robert. <em>Crafting Interpreters</em>. 2021. Capítulos 24 e 25: chamadas e <em>closures</em> em uma máquina virtual. <a class="ah-cita" href="https://craftinginterpreters.com/calls-and-functions.html" target="_blank" rel="noopener">Leitura livre</a>.</li>
+<li class="text-slate-300 leading-relaxed">BRYANT, Randal E.; O'HALLARON, David R. <em>Computer Systems: A Programmer's Perspective</em>. 3. ed. Pearson, 2016. Seção 3.7: procedimentos em x86-64.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Por que a variável local de uma função recursiva não pode ter endereço fixo?</p>
+<button class="ah-quiz-opt">Porque o heap é mais rápido</button>
+<button class="ah-quiz-opt">Porque várias ativações existem ao mesmo tempo, cada uma com o seu valor</button>
+<button class="ah-quiz-opt">Porque o compilador não conhece o tipo</button>
+<button class="ah-quiz-opt">Porque a memória estática é pequena</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Um endereço fixo faria todas as ativações compartilharem a mesma variável.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Qual elo é usado para encontrar uma variável da função que contém esta no texto?</p>
+<button class="ah-quiz-opt">O de controle</button>
+<button class="ah-quiz-opt">O de acesso</button>
+<button class="ah-quiz-opt">O endereço de retorno</button>
+<button class="ah-quiz-opt">O ponteiro do topo</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O elo de controle leva a quem chamou, que pode ser qualquer função. O de acesso segue a estrutura do texto.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Por que uma closure devolvida por uma função precisa do heap?</p>
+<button class="ah-quiz-opt">Porque funções são grandes</button>
+<button class="ah-quiz-opt">Porque a pilha não guarda código</button>
+<button class="ah-quiz-opt">Porque as variáveis capturadas precisam sobreviver ao fim da função que as criou</button>
+<button class="ah-quiz-opt">Porque o FP muda</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O registro na pilha é desfeito no retorno. O que ainda será usado tem de morar em outro lugar.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+CC.roteiro('lab-pilha', { controles: [{ id: 's', r: 'Programa em Mini', area: 8, v: 'int fat(int n) {\n  int r = 1;\n  if (n > 1) r = n * fat(n - 1);\n  return r;\n}\nint x = fat(3);\nprint(x);' }], quadros: function (v) {
+  var r = CC.compila(v.s, 4); if (r.erros.length) throw new Error('Linha ' + r.erros[0].l + ': ' + r.erros[0].m + '.');
+  var Q = [], max = 0, tot = 0, pg = 0, cheio = false, lim = 70;
+  try { CC.executa(r.tac, 60000, function (ev, P, sai, x) {
+    if (ev === 'entra') tot++; max = Math.max(max, P.length); if (Q.length >= lim) { cheio = true; return; }
+    var t = P[P.length - 1], arg = t.ps.map(function (p) { return p + ' = ' + LAB.fmt(t.M[p], 3); }).join(', '), pe = null;
+    if (ev === 'sai' && P.length > 2 && P[P.length - 2].f === t.f && !pg) { pg++; var q = P[P.length - 2], p0 = t.ps[0]; if (p0) pe = { q: 'A chamada de cima vai terminar. Quando ela sair, quanto valerá ' + p0 + ' na função que continua?', ops: [String(t.M[p0]), String(q.M[p0]), '0'], c: 1, e: 'Cada ativação tem o seu próprio ' + p0 + '. O valor ficou guardado no registro de baixo.' }; if (pe && (pe.ops[0] === pe.ops[1] || pe.ops[1] === '0')) pe = null; }
+    Q.push({ t: ev === 'entra' ? (P.length === 1 ? 'O programa começa: a pilha recebe o registro de <code>main</code>.' : '<code>' + P[P.length - 2].f + '</code> chama <code>' + t.f + '(' + LAB.esc(arg) + ')</code>. <strong>Empilha</strong> um registro novo; o de baixo fica esperando.') : '<code>' + t.f + '</code> termina e devolve <strong>' + LAB.fmt(x, 4) + '</strong>. O registro dele será <strong>descartado</strong>.', p: pe,
+      v: [{ rot: 'Pilha de execução (topo em cima)' }, '<div class="cc-itens">' + P.slice().reverse().map(function (f, i) { var loc = Object.keys(f.M).filter(function (k) { return f.ps.indexOf(k) < 0; }); return '<div class="cc-it ' + (i === 0 ? (ev === 'sai' ? 'bad' : 'on') : '') + '"><b>' + f.f + '</b>' + (f.ps.length ? '<span>args: ' + f.ps.map(function (k) { return LAB.esc(k + '=' + LAB.fmt(f.M[k], 3)); }).join(', ') + '</span>' : '') + '<span>locais: ' + (loc.filter(function (k) { return !/^t\d+$/.test(k); }).map(function (k) { return LAB.esc(k + '=' + LAB.fmt(f.M[k], 3)); }).join(', ') || '–') + '</span><span class="fecho">temporários: ' + (loc.filter(function (k) { return /^t\d+$/.test(k); }).map(function (k) { return k + '=' + LAB.fmt(f.M[k], 3); }).join(', ') || '–') + '</span><span class="fecho">' + (i < P.length - 1 ? 'volta para ' + P[P.length - 2 - i].f : 'volta para o sistema') + '</span></div>'; }).join('') + '</div>', { rot: 'Saída', caixas: sai.length ? sai : [['nada', 'off']] }] });
+  }); } catch (e) { if (!Q.length) throw e; Q.push({ t: '<strong>' + LAB.esc(e.message) + '</strong>', v: [Q[Q.length - 1].v[0]] }); }
+  Q.push({ t: '<strong>Resumo:</strong> ' + tot + ' registros criados, e no máximo ' + max + ' ao mesmo tempo.' + (cheio ? ' A animação mostrou só os primeiros ' + lim + ' eventos.' : ''), v: [LAB.cartoes([['chamadas ao todo', tot], ['altura máxima da pilha', max, 'ok']])] });
+  return Q;
+} });
+})();
+</script>
+</body>
+</html>

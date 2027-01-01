@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Alocação de registradores · Compiladores · AcademicHub</title>
+<meta name="description" content="Alocação global de registradores: variáveis vivas, grafo de interferência, coloração pelo algoritmo de Chaitin, derramamento, junção de cópias e varredura linear.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/20-alocacao-de-registradores">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-palette text-fuchsia-400 mr-2"></i>Muita gente, poucas cadeiras</h2>
+<div class="ah-prose">
+<p>O código intermediário usa quantos temporários quiser. Um processador x86-64 tem 16 registradores de uso geral; um ARM64, 31. Quem ficar sem lugar vai para a memória, que é muito mais lenta.</p>
+<p>A alocação de registradores é, para muitos autores, a otimização <strong>mais importante</strong> de um compilador. E tem uma solução elegante: transformar o problema em <strong>pintar um grafo</strong>.</p>
+</div>
+</section>
+
+<section id="vivas" data-toc="Variáveis vivas" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-heart-pulse text-sky-400 mr-2"></i>Quem precisa existir ao mesmo tempo?</h2>
+<div class="ah-prose">
+<p>Uma variável está <strong>viva</strong> em um ponto se o valor atual dela <strong>ainda será lido</strong> antes de ser substituído. Se ninguém mais vai ler, está <strong>morta</strong>, e o registrador pode ser reaproveitado.</p>
+<p>Calcula-se de <strong>trás para a frente</strong>. Ao passar por <code>x = y + z</code>, subindo:</p>
+<ol><li>retire <code>x</code> do conjunto (antes daqui, o valor antigo de x não interessa);</li><li>inclua <code>y</code> e <code>z</code> (serão lidos aqui).</li></ol>
+<h3>Exemplo resolvido</h3>
+<p>Leia de baixo para cima. À direita, as variáveis vivas <strong>depois</strong> de cada instrução:</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Instrução</th><th>Vivas depois</th></tr></thead><tbody><tr><td><code>a = 1</code></td><td>a</td></tr><tr><td><code>b = 2</code></td><td>a, b</td></tr><tr><td><code>c = a + b</code></td><td>a, c</td></tr><tr><td><code>d = c * 2</code></td><td>a, c, d</td></tr><tr><td><code>e = a + d</code></td><td>c, e</td></tr><tr><td><code>print e</code></td><td>c</td></tr><tr><td><code>print c</code></td><td></td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>Depois de <code>c = a + b</code>, o <code>b</code> morreu: ninguém mais o lê. O registrador dele serve para o <code>d</code>.</p>
+<p>O momento mais cheio tem 3 variáveis vivas: a, c, d. Logo, são necessários <strong>pelo menos</strong> 3 registradores.</p>
+</div>
+</section>
+
+<section id="grafo" data-toc="O grafo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-nodes text-emerald-400 mr-2"></i>O grafo de interferência</h2>
+<div class="ah-prose">
+<p>Duas variáveis <strong>interferem</strong> se uma é definida enquanto a outra está viva. Não podem dividir um registrador. Monte um grafo:</p>
+<ul><li>um <strong>nó</strong> para cada variável;</li><li>uma <strong>aresta</strong> entre cada par que interfere.</li></ul>
+<p>Alocar <em>k</em> registradores é <strong>pintar os nós com k cores</strong> sem que vizinhos tenham a mesma cor. Cada cor é um registrador.</p>
+</div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> É a montagem do horário de provas. Cada disciplina é um nó; duas disciplinas com um aluno em comum são ligadas; cada cor é um horário. Ninguém pode ter duas provas na mesma hora.</div></div>
+<div class="ah-prose">
+<p>Decidir se um grafo pode ser pintado com <em>k</em> cores é NP-completo para k ≥ 3. Precisamos de uma boa heurística, e ela existe.</p>
+</div>
+</section>
+
+<section id="chaitin" data-toc="O algoritmo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-stairs text-amber-400 mr-2"></i>O algoritmo de Chaitin</h2>
+<div class="ah-prose">
+<p>A observação que resolve quase tudo:</p>
+<p>&gt; Se um nó tem <strong>menos de k vizinhos</strong>, ele sempre poderá ser pintado. Mesmo que todos os vizinhos tenham cores diferentes, sobra uma.</p>
+<p>Então esse nó não é problema: tire-o do grafo e cuide do resto.</p>
+<ol><li><strong>Simplificar</strong>: enquanto houver um nó com menos de <em>k</em> vizinhos, retire-o e <strong>empilhe</strong>. Retirá-lo diminui os vizinhos dos outros, que podem passar a servir.</li><li><strong>Escolher um candidato</strong>: se todos têm <em>k</em> ou mais vizinhos, retire um assim mesmo. Prefira os pouco usados e com muitos vizinhos.</li><li><strong>Pintar</strong>: desempilhe, um a um, dando a cada nó uma cor que nenhum vizinho já pintado tenha.</li><li><strong>Derramar</strong>: se um candidato ficou sem cor, ele vai morar na memória. Acrescente as cargas e gravações e <strong>recomece</strong>.</li></ol>
+</div>
+<div id="lab-colore" class="my-4"></div>
+<div class="ah-prose">
+<p>O passo 3 às vezes consegue pintar um candidato do passo 2: os vizinhos podem ter repetido cores. Essa aposta é a melhoria de Briggs, chamada coloração <strong>otimista</strong>.</p>
+</div>
+</section>
+
+<section id="derrame" data-toc="O preço do derramamento" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-droplet text-violet-400 mr-2"></i>Quem deve ir para a memória?</h2>
+<div class="ah-prose">
+<p>Nem todo derramamento custa o mesmo. Uma variável lida uma vez é barata. Uma usada em um laço interno é caríssima. O custo usual é:</p>
+<p>&gt; custo(v) = soma, para cada uso ou definição, de 10^(profundidade do laço)</p>
+<p>Divide-se pelo número de vizinhos: interessa derramar quem <strong>custa pouco</strong> e <strong>libera muito</strong>.</p>
+</div>
+<div id="lab-custo" class="my-4"></div>
+<div class="ah-prose">
+<p>Reduza o número de registradores aos poucos. Os acessos à memória crescem devagar no início e disparam no fim.</p>
+</div>
+</section>
+
+<section id="copias" data-toc="Juntar cópias" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-link text-rose-400 mr-2"></i>Juntar cópias</h2>
+<div class="ah-prose">
+<p>Em <code>b = a</code>, se <em>a</em> e <em>b</em> não interferem, dê a <strong>mesma cor</strong> aos dois. A instrução vira <code>MOV R1, R1</code> e desaparece. Chama-se <strong>junção</strong> (<em>coalescing</em>).</p>
+<p>Juntar demais é perigoso: o nó unido tem mais vizinhos e pode ficar impossível de pintar. As versões prudentes só juntam quando é seguro.</p>
+</div>
+</section>
+
+<section id="linear" data-toc="Varredura linear" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-ruler-horizontal text-teal-400 mr-2"></i>A alternativa rápida: varredura linear</h2>
+<div class="ah-prose">
+<p>Montar o grafo custa tempo. Um compilador JIT, que compila enquanto o programa roda, não pode esperar. A <strong>varredura linear</strong> simplifica: cada variável tem um <strong>intervalo</strong>, do primeiro ao último ponto em que está viva.</p>
+<p>Percorra os intervalos em ordem de início. Mantenha a lista dos ativos. Quando faltar registrador, derrame o que <strong>termina mais tarde</strong>.</p>
+<p>O código fica um pouco pior e a alocação é muito mais rápida. É usada em vários JITs, como o compilador C1 da JVM.</p>
+</div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Calcule as vivas depois de cada instrução de <code>x = 5; y = x + 1; z = x * y; x = z + y; return x</code>.</summary><div><div class="ah-prose">
+<p>De baixo para cima:</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Instrução</th><th>Vivas depois</th></tr></thead><tbody><tr><td><code>x = 5</code></td><td>x</td></tr><tr><td><code>y = x + 1</code></td><td>x, y</td></tr><tr><td><code>z = x * y</code></td><td>y, z</td></tr><tr><td><code>x = z + y</code></td><td>x</td></tr><tr><td><code>return x</code></td><td></td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>No máximo 2 ao mesmo tempo. Arestas: x–y e y–z. Bastam <strong>2 registradores</strong>: x e z ficam no mesmo.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Um ciclo de 4 nós (a–b–c–d–a) pode ser pintado com 2 cores? O que faz o algoritmo?</summary><div><div class="ah-prose">
+<p>Pode: a e c de uma cor, b e d da outra. Mas todo nó tem 2 vizinhos, e com k = 2 nenhum passa no teste "menos de k". O algoritmo retira um como <strong>candidato</strong>. Os outros três então simplificam. Na volta, os dois vizinhos do candidato receberam a mesma cor, e ele é pintado. Sem a versão otimista de Briggs, haveria um derramamento desnecessário.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Em um ponto do programa há 5 variáveis vivas e 4 registradores. O algoritmo pode evitar o derramamento?</summary><div><div class="ah-prose">
+<p>Não. As 5 vivas interferem entre si e formam um grafo completo, que exige 5 cores. Alguma precisa ir para a memória <strong>naquele ponto</strong>. O melhor que se faz é escolher a mais barata, ou dividir o seu intervalo para que só fique na memória naquele trecho.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório de coloração, escreva um bloco cujo grafo seja um ciclo de 4 nós. Verifique o que acontece com k = 2 (a dica está no exercício 2).</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Monte à mão o grafo de interferência do código de <code>t = a - b; u = a - c; v = t + u; d = v + u</code> e pinte-o com o menor número de cores.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Implemente em Python o cálculo de vivas em um bloco. São cerca de 6 linhas.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Compile uma função com 20 variáveis usadas em um laço, com <code>-O2</code>, no <em>Compiler Explorer</em>. Procure acessos a <code>[rsp+...]</code>: são os derramamentos.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Seções 8.8 e 9.2.5.</li>
+<li class="text-slate-300 leading-relaxed">CHAITIN, Gregory J. et al. Register Allocation via Coloring. <em>Computer Languages</em>, v. 6, n. 1, p. 47-57, 1981. <a class="ah-cita" href="https://doi.org/10.1016/0096-0551%2881%2990048-5" target="_blank" rel="noopener">doi.org/10.1016/0096-0551(81)90048-5</a>.</li>
+<li class="text-slate-300 leading-relaxed">BRIGGS, Preston; COOPER, Keith D.; TORCZON, Linda. Improvements to Graph Coloring Register Allocation. <em>ACM TOPLAS</em>, v. 16, n. 3, p. 428-455, 1994. <a class="ah-cita" href="https://doi.org/10.1145/177492.177575" target="_blank" rel="noopener">doi.org/10.1145/177492.177575</a>.</li>
+<li class="text-slate-300 leading-relaxed">POLETTO, Massimiliano; SARKAR, Vivek. Linear Scan Register Allocation. <em>ACM TOPLAS</em>, v. 21, n. 5, p. 895-913, 1999. <a class="ah-cita" href="https://doi.org/10.1145/330249.330250" target="_blank" rel="noopener">doi.org/10.1145/330249.330250</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Quando duas variáveis podem dividir o mesmo registrador?</p>
+<button class="ah-quiz-opt">Quando têm o mesmo tipo</button>
+<button class="ah-quiz-opt">Quando nunca estão vivas ao mesmo tempo</button>
+<button class="ah-quiz-opt">Quando aparecem na mesma instrução</button>
+<button class="ah-quiz-opt">Quando uma é cópia da outra, sempre</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Se o valor de uma já não será lido quando a outra nasce, o registrador pode ser reaproveitado.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Por que um nó com menos de k vizinhos pode ser retirado sem medo?</p>
+<button class="ah-quiz-opt">Porque é pouco usado</button>
+<button class="ah-quiz-opt">Porque não está vivo</button>
+<button class="ah-quiz-opt">Porque, mesmo com todos os vizinhos de cores diferentes, sobra uma cor</button>
+<button class="ah-quiz-opt">Porque será derramado</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Ele será pintado por último, com uma cor garantida.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="0">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Qual variável é a melhor candidata ao derramamento?</p>
+<button class="ah-quiz-opt">Uma pouco usada, fora de laços, com muitos vizinhos</button>
+<button class="ah-quiz-opt">A mais usada no laço interno</button>
+<button class="ah-quiz-opt">A que tem menos vizinhos</button>
+<button class="ah-quiz-opt">A última declarada</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Custa pouco ir buscá-la na memória, e retirá-la alivia muitos vizinhos.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+CC.roteiro('lab-colore', { controles: [{ id: 's', r: 'Código', area: 7, v: 'a = 1\nb = 2\nc = a + b\nd = c * 2\ne = a + d\nprint e\nprint c' }, { id: 'k', r: 'Registradores (cores)', min: 1, max: 5, passo: 1, v: 3 }], quadros: function (v) {
+  var cod = CC.tac(v.s), I = CC.interferencia(cod, []), G = I.G, K = +v.k, n = Object.keys(G).length; if (n > 12) throw new Error('Use até 12 variáveis, para o grafo caber.');
+  var R = CC.colore(G, K), Q = [], pil = [], L = [], pg = 0; I.B.forEach(function (b, i) { b.ins.forEach(function (x, j) { L.push([CC.txtI(x), Array.from(I.V.porIns[i][j]).sort().join(', ')]); }); });
+  var tv = { rot: 'Vivas depois de cada instrução', tab: { c: ['instrução', 'vivas depois'], l: L } }, max = Math.max.apply(null, L.map(function (l) { return l[1] ? l[1].split(', ').length : 0; }));
+  Q.push({ t: 'Primeiro, as variáveis vivas. No ponto mais cheio há <strong>' + max + '</strong> ao mesmo tempo: é o mínimo de registradores sem ir à memória.', v: [tv] });
+  Q.push({ t: 'Uma aresta para cada par que interfere. Agora, pintar com ' + K + ' cor(es).', v: [CC.lado(CC.roda(G), tv)] });
+  var fora = [];
+  R.passos.forEach(function (p) {
+    if (p.ev === 'empilha' || p.ev === 'candidato') { var pe = null; if (!pg && p.ev === 'empilha' && K > 1) { var ou = p.vivos.filter(function (x) { return x !== p.v && Array.from(G[x]).filter(function (y) { return p.vivos.indexOf(y) >= 0; }).length >= K; })[0]; if (ou) { pg++; pe = { q: 'Com ' + K + ' cores, qual destes nós pode sair do grafo sem risco?', ops: [ou, p.v], c: 1, e: p.v + ' tem ' + p.grau + ' vizinho(s), menos que ' + K + '. ' + ou + ' tem ' + K + ' ou mais.' }; } }
+      var antes = fora.slice(); fora.push(p.v); pil.push(p.v);
+      Q.push({ t: p.ev === 'empilha' ? '<code>' + p.v + '</code> tem ' + p.grau + ' vizinho(s) no grafo atual, menos que ' + K + ': <strong>sai e vai para a pilha</strong>.' : 'Ninguém tem menos de ' + K + ' vizinhos. <strong>Aposta</strong> em <code>' + p.v + '</code>, com ' + p.grau + ': empilha como candidato a derramar.', pa: pe, v: [CC.lado(CC.roda(G, null, { fora: antes, on: p.v }), { rot: 'Pilha (topo à direita)', caixas: pil.map(function (x) { return [x, x === p.v ? (p.ev === 'candidato' ? 'warn' : 'on') : '']; }) })] }); }
+    else { pil.pop(); fora = fora.filter(function (x) { return x !== p.v; });
+      Q.push({ t: p.ev === 'colore' ? 'Desempilha <code>' + p.v + '</code>. ' + (p.usadas.length ? 'Os vizinhos usam ' + p.usadas.map(function (c) { return 'R' + c; }).join(', ') + '. ' : 'Nenhum vizinho pintado. ') + 'Recebe <strong>R' + p.c + '</strong>.' : 'Desempilha <code>' + p.v + '</code>: os vizinhos usam todas as ' + K + ' cores. <strong>Derrama:</strong> vai morar na memória.', v: [CC.lado(CC.roda(G, p.cor, { fora: fora, derr: p.derr, on: p.v }), { rot: 'Pilha', caixas: pil.length ? pil.slice() : [['vazia', 'off']] })] }); }
+  });
+  var sub = function (t) { return t.replace(/[A-Za-z_]\w*/g, function (w) { return R.cor[w] != null ? 'R' + R.cor[w] : w; }); };
+  Q.push({ t: R.derr.length ? '<strong>' + R.derr.join(', ') + ' na memória.</strong> Um compilador real acrescentaria as cargas e gravações e repetiria o processo.' : '<strong>Alocação completa com ' + (Math.max.apply(null, Object.keys(R.cor).map(function (x) { return R.cor[x]; })) + 1) + ' registrador(es).</strong>', v: [CC.lado({ rot: 'Antes', cod: cod.map(CC.txtI) }, { rot: 'Depois', cod: cod.map(function (x) { return x.o === 'print' ? 'print ' + sub(CC.txtI(x).replace(/^print /, '')) : sub(CC.txtI(x)); }) })] });
+  return Q;
+} });
+CC.sim('lab-custo', { controles: [{ id: 's', r: 'Programa em Mini', area: 7, v: 'int a = 1; int b = 2; int c = 3; int d = 4;\nint e = 5; int f = 6; int i = 0;\nwhile (i < 10) {\n  a = a + b * c;\n  d = d + e * f;\n  i = i + 1;\n}\nprint(a + b + c + d + e + f);' }], saida: function (v) {
+  var L = [], sai; for (var k = 3; k <= 10; k++) { var r = CC.compila(v.s, k); if (r.erros.length) throw new Error('Linha ' + r.erros[0].l + ': ' + r.erros[0].m + '.'); var m = CC.maquina(r.maq); sai = m.saida; L.push([k, m.n, m.mem, r.maq.map(function (f) { return f.mem.join(', '); }).filter(Boolean).join(' | ') || 'nenhuma']); }
+  return [{ rot: 'O mesmo programa com 3 a 10 registradores', tab: { c: ['registradores', 'instruções executadas', 'acessos à memória', 'na memória'], l: L } }, LAB.barras(L.map(function (l) { return [l[0] + ' registradores', l[2], l[2] === 0 ? 'ok' : '']; })), LAB.nota('A saída é sempre <code>' + LAB.esc(sai.join(' ')) + '</code>. A alocação muda o custo, e nunca o resultado.')];
+} });
+})();
+</script>
+</body>
+</html>

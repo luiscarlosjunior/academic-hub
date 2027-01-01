@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Análise de fluxo de dados · Compiladores · AcademicHub</title>
+<meta name="description" content="Análise de fluxo de dados: equações IN e OUT, variáveis vivas, definições alcançantes, expressões disponíveis, algoritmo iterativo de ponto fixo, com animação bloco a bloco.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/22-fluxo-de-dados">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-water text-fuchsia-400 mr-2"></i>O que é verdade aqui, por qualquer caminho?</h2>
+<div class="ah-prose">
+<p>Dentro de um bloco, tudo é fácil: a execução segue em linha reta. Mas otimizar bem exige olhar o <strong>programa inteiro</strong>, e aí há desvios e laços. Um ponto do código pode ser alcançado por infinitos caminhos, um para cada número de voltas.</p>
+<p>A <strong>análise de fluxo de dados</strong> responde perguntas sobre todos esses caminhos de uma vez, sem executar nada:</p>
+<ul><li>O valor de <code>x</code> aqui <strong>ainda será lido</strong>? (variáveis vivas)</li><li><strong>Qual atribuição</strong> pode ter produzido o <code>x</code> que estou lendo? (definições alcançantes)</li><li>A conta <code>a + b</code> <strong>já foi feita</strong> em todo caminho até aqui? (expressões disponíveis)</li></ul>
+<p>São três perguntas, com <strong>um só</strong> algoritmo. Aprenda uma e saberá as outras.</p>
+</div>
+</section>
+
+<section id="molde" data-toc="O molde" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-shapes text-sky-400 mr-2"></i>O molde comum</h2>
+<div class="ah-prose">
+<p>Para cada bloco B, dois conjuntos:</p>
+<ul><li><strong>IN[B]</strong>: o que é verdade na <strong>entrada</strong>;</li><li><strong>OUT[B]</strong>: o que é verdade na <strong>saída</strong>.</li></ul>
+<p>E duas equações. A primeira diz o que o bloco <strong>faz</strong> com a informação. A segunda, como ela <strong>passa</strong> de um bloco a outro:</p>
+<p>&gt; saída do bloco = o que ele <strong>gera</strong> ∪ (o que entrou − o que ele <strong>mata</strong>)</p>
+</div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> Pense em água correndo por canos. Cada bloco é uma estação: acrescenta umas substâncias e filtra outras. Onde dois canos se encontram, as águas se misturam. Queremos saber o que há em cada ponto quando o fluxo se estabiliza.</div></div>
+</section>
+
+<section id="vivas" data-toc="Variáveis vivas" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-heart-pulse text-emerald-400 mr-2"></i>Variáveis vivas: olhando para trás</h2>
+<div class="ah-prose">
+<p>No tópico 20, calculamos as vivas em linha reta. Para o grafo inteiro:</p>
+<ul><li><strong>use[B]</strong>: variáveis lidas em B <strong>antes</strong> de qualquer escrita em B;</li><li><strong>def[B]</strong>: variáveis escritas em B.</li></ul>
+</div>
+<pre class="ah-code my-4"><code>OUT[B] = união dos IN[S], para cada sucessor S de B
+IN[B]  = use[B] ∪ (OUT[B] − def[B])</code></pre>
+<div class="ah-prose">
+<p>A informação anda <strong>contra</strong> o fluxo: quem decide se <code>x</code> está viva é o <strong>futuro</strong>. E a junção é <strong>união</strong>: basta <strong>um</strong> caminho que leia <code>x</code> para ela precisar ser preservada.</p>
+<h3>Exemplo resolvido</h3>
+</div>
+<pre class="ah-code my-4"><code>B1: i = 1; s = 0
+B2: if i &gt; 10 goto B4
+B3: s = s + i; i = i + 1; goto B2
+B4: print s</code></pre>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Bloco</th><th>use</th><th>def</th></tr></thead><tbody><tr><td>B1</td><td></td><td>i, s</td></tr><tr><td>B2</td><td>i</td><td></td></tr><tr><td>B3</td><td>s, i</td><td>s, i</td></tr><tr><td>B4</td><td>s</td><td></td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>Comece com tudo vazio e vá de B4 para B1:</p>
+<ol><li><strong>B4</strong>: OUT = {}. IN = use = {s}.</li><li><strong>B3</strong>: OUT = IN[B2] = {} (ainda). IN = {s, i}.</li><li><strong>B2</strong>: OUT = IN[B3] ∪ IN[B4] = {s, i}. IN = {i} ∪ {s, i} = {s, i}.</li><li><strong>B1</strong>: OUT = {s, i}. IN = {s, i} − {i, s} = {}.</li></ol>
+<p>Segunda rodada: B3 agora vê IN[B2] = {s, i}, e OUT[B3] muda. Os demais ficam iguais. Na terceira, nada muda: <strong>pronto</strong>.</p>
+<p>O laço obrigou a repetir: o B3 depende do B2, que depende do B3.</p>
+</div>
+<div id="lab-fluxo" class="my-4"></div>
+</section>
+
+<section id="alcancam" data-toc="Definições alcançantes" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-arrow-right text-amber-400 mr-2"></i>Definições alcançantes: olhando para a frente</h2>
+<div class="ah-prose">
+<p>Uma <strong>definição</strong> é uma instrução que escreve uma variável. Ela <strong>alcança</strong> um ponto se há um caminho até ele em que a variável não é reescrita.</p>
+<ul><li><strong>gen[B]</strong>: as definições de B que sobrevivem até o fim de B;</li><li><strong>kill[B]</strong>: todas as outras definições das mesmas variáveis, em todo o programa.</li></ul>
+</div>
+<pre class="ah-code my-4"><code>IN[B]  = união dos OUT[P], para cada predecessor P de B
+OUT[B] = gen[B] ∪ (IN[B] − kill[B])</code></pre>
+<div class="ah-prose">
+<p>Agora a informação anda <strong>a favor</strong> do fluxo. A junção continua sendo união: interessa o que <strong>pode</strong> chegar.</p>
+<p>Serve para propagar constantes: se só <strong>uma</strong> definição de <code>x</code> chega ao uso, e ela é <code>x = 5</code>, troque por 5. Serve também para avisar "variável talvez não inicializada".</p>
+</div>
+</section>
+
+<section id="disponiveis" data-toc="Expressões disponíveis" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-check-double text-violet-400 mr-2"></i>Expressões disponíveis: em todos os caminhos</h2>
+<div class="ah-prose">
+<p><code>a + b</code> está <strong>disponível</strong> em um ponto se <strong>todo</strong> caminho até ele já a calculou e nem <code>a</code> nem <code>b</code> mudaram depois.</p>
+</div>
+<pre class="ah-code my-4"><code>IN[B]  = interseção dos OUT[P], para cada predecessor P de B
+OUT[B] = e_gen[B] ∪ (IN[B] − e_kill[B])</code></pre>
+<div class="ah-prose">
+<p>A palavra "todo" muda a junção para <strong>interseção</strong>. Se um único caminho não calculou, não dá para reaproveitar: naquele caminho, o valor não existe.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Com interseção, a inicialização muda. Comece com IN e OUT <strong>cheios</strong> (todas as expressões), exceto na entrada do programa, que é vazia. Começar vazio daria uma resposta correta e inútil em laços: nada jamais estaria disponível.</div></div>
+</section>
+
+<section id="quadro" data-toc="O quadro das análises" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-table-cells-large text-rose-400 mr-2"></i>O quadro que resume tudo</h2>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th></th><th>Junção por <strong>união</strong> (algum caminho)</th><th>Junção por <strong>interseção</strong> (todo caminho)</th></tr></thead><tbody><tr><td><strong>Para a frente</strong> (IN vem dos predecessores)</td><td>definições alcançantes</td><td>expressões disponíveis</td></tr><tr><td><strong>Para trás</strong> (OUT vem dos sucessores)</td><td>variáveis vivas</td><td>expressões muito ocupadas</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>Diante de uma análise nova, faça três perguntas: a resposta depende do <strong>passado</strong> ou do <strong>futuro</strong>? Vale "algum" ou "todo" caminho? O que um bloco gera e mata?</p>
+</div>
+</section>
+
+<section id="termina" data-toc="Por que termina" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flag-checkered text-teal-400 mr-2"></i>Por que termina, e por que é seguro</h2>
+<div class="ah-prose">
+<p>O cálculo para porque os conjuntos andam sempre no <strong>mesmo sentido</strong> (só crescem, na união; só diminuem, na interseção) e são finitos. É o ponto fixo que você viu em FIRST, FOLLOW e fecho-ε.</p>
+<p>Visitar os blocos na ordem certa acelera: a favor do fluxo, para análises para a frente; contra, para as de trás. Em programas comuns, poucas rodadas bastam.</p>
+<p>E a segurança? A análise considera <strong>todos</strong> os caminhos do grafo, mesmo os que nunca ocorrem na prática. O erro é sempre para o lado prudente: talvez ela diga que uma variável está viva quando não está. Perde-se uma otimização, e nunca a correção.</p>
+</div>
+<div class="ah-callout ah-callout-ok my-4"><i class="fa-solid fa-circle-check mt-1" aria-hidden="true"></i><div><strong>Guarde isto.</strong> A resposta prudente depende do uso. Para apagar código morto, "na dúvida, está viva". Para reaproveitar uma conta, "na dúvida, não está disponível".</div></div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. No exemplo do tópico, quais definições alcançam a entrada de B2? O que isso diz sobre propagar <code>i = 1</code>?</summary><div><div class="ah-prose">
+<p>d1: <code>i = 1</code>, d2: <code>s = 0</code>, d3: <code>s = s + i</code>, d4: <code>i = i + 1</code>. Por B1 chegam d1 e d2; por B3, d3 e d4. IN[B2] = {d1, d2, d3, d4}.</p>
+<p>Duas definições de <code>i</code> chegam ao teste <code>i &gt; 10</code>. Não se pode trocar <code>i</code> por 1. É claro: no laço, <code>i</code> muda.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Um bloco tem <code>x = y + 1; y = 3; z = x</code>. Calcule use e def.</summary><div><div class="ah-prose">
+<p>def = {x, y, z}. use = {<strong>y</strong>}: é lido antes de ser escrito. <code>x</code> também é lido, mas <strong>depois</strong> de escrito no próprio bloco, e por isso não depende de fora.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Um compilador avisa "x pode ter sido usado sem valor". Que análise ele usou e como?</summary><div><div class="ah-prose">
+<p>Uma variação das definições alcançantes. Coloque na entrada do programa uma definição fictícia "x sem valor" para cada variável. Se ela alcança um uso de <code>x</code>, existe um caminho em que <code>x</code> nunca recebeu valor. O "pode" aparece porque a junção é união: talvez esse caminho nunca ocorra.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório, troque a análise para definições alcançantes e confira o exercício 1.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Calcule à mão as vivas de um programa com dois laços aninhados. Quantas rodadas foram necessárias? Confira.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Implemente em Python a função <code>analisa(blocos, gen, kill, direcao, juncao)</code> que resolve os quatro quadrantes do quadro.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Acrescente ao quadro a análise "expressões muito ocupadas" com as suas equações, e diga para que ela serve.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Seções 9.2 a 9.4.</li>
+<li class="text-slate-300 leading-relaxed">KILDALL, Gary A. A Unified Approach to Global Program Optimization. <em>POPL</em>, 1973. O artigo que unificou as análises. <a class="ah-cita" href="https://doi.org/10.1145/512927.512945" target="_blank" rel="noopener">doi.org/10.1145/512927.512945</a>.</li>
+<li class="text-slate-300 leading-relaxed">MØLLER, Anders; SCHWARTZBACH, Michael I. <em>Static Program Analysis</em>. Universidade de Aarhus. Livro aberto e atualizado. <a class="ah-cita" href="https://cs.au.dk/~amoeller/spa/" target="_blank" rel="noopener">Leitura livre</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Por que a análise de variáveis vivas percorre o grafo para trás?</p>
+<button class="ah-quiz-opt">Porque é mais rápido</button>
+<button class="ah-quiz-opt">Porque estar viva depende do que será lido no futuro</button>
+<button class="ah-quiz-opt">Porque os blocos são numerados assim</button>
+<button class="ah-quiz-opt">Porque usa interseção</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">A pergunta é se alguém ainda vai ler o valor. A resposta está adiante e precisa ser trazida para trás.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Em expressões disponíveis, por que a junção é interseção?</p>
+<button class="ah-quiz-opt">Porque há menos expressões que variáveis</button>
+<button class="ah-quiz-opt">Para terminar mais cedo</button>
+<button class="ah-quiz-opt">Porque a conta precisa ter sido feita em todos os caminhos para poder ser reaproveitada</button>
+<button class="ah-quiz-opt">Porque a análise é para a frente</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Se em um dos caminhos ela não foi calculada, o valor não existe quando se vem por ele.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="0">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">O que garante que o algoritmo iterativo termina?</p>
+<button class="ah-quiz-opt">Os conjuntos mudam sempre no mesmo sentido e são finitos</button>
+<button class="ah-quiz-opt">O número de laços é pequeno</button>
+<button class="ah-quiz-opt">O limite de rodadas</button>
+<button class="ah-quiz-opt">A ordem de visita</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Não há como crescer para sempre em um conjunto finito. A ordem só afeta a velocidade.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+var EX = { soma: 'i = 1\ns = 0\nL1: if i > 10 goto L2\ns = s + i\ni = i + 1\ngoto L1\nL2: print s', se: 'a = 1\nb = 2\nif a < b goto L1\nc = a + b\na = 5\ngoto L2\nL1: c = a + b\nL2: d = a + b\nprint d\nprint c', dois: 'n = 3\ni = 0\nt = 0\nL1: if i >= n goto L4\nj = 0\nL2: if j >= n goto L3\nt = t + j\nj = j + 1\ngoto L2\nL3: i = i + 1\ngoto L1\nL4: print t' };
+CC.roteiro('lab-fluxo', { controles: [{ id: 'a', r: 'Análise', ops: [['v', 'variáveis vivas'], ['d', 'definições alcançantes'], ['e', 'expressões disponíveis']], v: 'v' }, { id: 'k', r: 'Programa', ops: [['soma', 'laço simples'], ['se', 'if com dois lados'], ['dois', 'laços aninhados'], ['meu', 'o meu, abaixo']], v: 'soma' }, { id: 's', r: 'Meu programa (escolha “o meu”)', area: 5, v: 'x = 1\nL: x = x + 1\nif x < 5 goto L\nprint x' }], quadros: function (v) {
+  var B = CC.blocos(CC.tac(v.k === 'meu' ? v.s : EX[v.k])), n = B.length; if (n > 12) throw new Error('Use até 12 blocos.');
+  var gen, kill, U = [], leg = [], tras = v.a === 'v', inter = v.a === 'e', ord = function (s) { return Array.from(s).sort(); }, cj = function (s) { var x = ord(s); return x.length ? '{' + x.join(', ') + '}' : '{ }'; };
+  if (v.a === 'v') { var V = CC.vivas(B); gen = V.use; kill = V.def; }
+  else if (v.a === 'd') { var A = CC.alcancam(B); gen = A.gen; kill = A.kill; leg = A.D.map(function (d) { return [d.n, d.t, 'B' + (d.b + 1)]; }); }
+  else { var tx = function (x) { return x.a + x.o + x.b; }, E = {}; B.forEach(function (b) { b.ins.forEach(function (x) { if (x.d && '+-*/%'.indexOf(x.o) >= 0) E[tx(x)] = [String(x.a), String(x.b)]; }); }); U = Object.keys(E);
+    gen = B.map(function (b) { var s = new Set(); b.ins.forEach(function (x) { if (!x.d) return; if ('+-*/%'.indexOf(x.o) >= 0) s.add(tx(x)); U.forEach(function (e) { if (E[e].indexOf(x.d) >= 0) s.delete(e); }); }); return s; });
+    kill = B.map(function (b, i) { return new Set(U.filter(function (e) { return !gen[i].has(e) && b.ins.some(function (x) { return x.d && E[e].indexOf(x.d) >= 0; }); })); }); }
+  var IN = B.map(function (b, i) { return new Set(inter && i ? U : []); }), OUT = B.map(function (b, i) { return new Set(inter ? U : []); }), Q = [], pg = 0;
+  var nomes = tras ? ['use', 'def'] : ['gera', 'mata'];
+  var tab = function (i) { return { tab: { c: ['bloco', nomes[0], nomes[1], 'IN', 'OUT'], l: B.map(function (b, k) { return ['B' + (k + 1), cj(gen[k]), cj(kill[k]), cj(IN[k]), cj(OUT[k])]; }), on: i == null ? [] : [i] } }; };
+  var des = function (i) { var viz = i == null ? [] : tras ? B[i].suc : B[i].pre; return CC.fluxo(B, { no: function (k) { return k === i ? 'on' : viz.indexOf(k) >= 0 ? 'ok' : ''; } }); };
+  var q = function (t, i, pa) { Q.push({ t: t, pa: pa, v: [CC.lado(des(i), tab(i))].concat(leg.length ? [{ rot: 'Definições', tab: { c: ['nome', 'instrução', 'bloco'], l: leg } }] : []) }); };
+  q('Os conjuntos ' + nomes.join(' e ') + ' dependem só de cada bloco. IN e OUT começam ' + (inter ? '<strong>cheios</strong>, exceto na entrada' : 'vazios') + '. A visita vai ' + (tras ? 'do último bloco ao primeiro.' : 'do primeiro bloco ao último.'), null);
+  for (var rod = 1, mudou = true; mudou && rod < 20; rod++) { mudou = false; var seq = B.map(function (_, i) { return tras ? n - 1 - i : i; });
+    seq.forEach(function (i) { var b = B[i], viz = tras ? b.suc : b.pre, X = tras ? IN : OUT, j = new Set(); if (inter) { if (i && viz.length) U.forEach(function (e) { if (viz.every(function (p) { return X[p].has(e); })) j.add(e); }); } else viz.forEach(function (p) { X[p].forEach(function (x) { j.add(x); }); });
+      var s = new Set(gen[i]); j.forEach(function (x) { if (!kill[i].has(x)) s.add(x); });
+      var a1 = cj(IN[i]) + cj(OUT[i]); if (tras) { OUT[i] = j; IN[i] = s; } else { IN[i] = j; OUT[i] = s; } var m = cj(IN[i]) + cj(OUT[i]) !== a1; if (m) mudou = true;
+      if (rod > 1 && !m && n > 5) return;
+      var nj = tras ? 'OUT' : 'IN', ns = tras ? 'IN' : 'OUT', de = viz.map(function (p) { return (tras ? 'IN' : 'OUT') + '[B' + (p + 1) + ']'; }).join(inter ? ' ∩ ' : ' ∪ ') || 'nenhum vizinho', pa = null;
+      if (!pg && viz.length > 1 && ord(j).length) { pg++; pa = { q: 'O próximo é B' + (i + 1) + ', com dois ou mais ' + (tras ? 'sucessores' : 'predecessores') + '. Como juntar os conjuntos deles?', ops: ['união', 'interseção'], c: inter ? 1 : 0, e: inter ? 'A expressão precisa estar pronta em todos os caminhos.' : 'Basta um caminho para a informação valer.' }; }
+      q('<strong>Rodada ' + rod + ', B' + (i + 1) + '.</strong> ' + nj + ' = ' + de + ' = ' + LAB.esc(cj(j)) + '. ' + ns + ' = ' + nomes[0] + ' ∪ (' + nj + ' − ' + nomes[1] + ') = ' + LAB.esc(cj(s)) + '. ' + (m ? 'Mudou.' : 'Nada mudou.'), i, pa); }); }
+  q('<strong>Ponto fixo depois de ' + (rod - 1) + ' rodadas.</strong> ' + (tras ? 'Uma atribuição a uma variável que não está viva depois dela é código morto.' : inter ? 'Uma expressão em IN[B] não precisa ser recalculada em B, se os operandos não mudarem antes do uso.' : 'Se só uma definição de x chega a um uso de x, sabe-se exatamente de onde vem o valor.'), null);
+  return Q;
+} });
+})();
+</script>
+</body>
+</html>

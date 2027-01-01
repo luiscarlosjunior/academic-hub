@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Análise ascendente: empilhar e reduzir · Compiladores · AcademicHub</title>
+<meta name="description" content="Análise sintática ascendente por empilhamento e redução: reduções, handles, a pilha, prefixos viáveis, conflitos e um jogo para praticar as decisões do analisador.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/08-ascendente-empilha-reduz">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-arrow-up-long text-fuchsia-400 mr-2"></i>Esperar para decidir</h2>
+<div class="ah-prose">
+<p>O analisador descendente decide qual produção usar <strong>antes</strong> de ver o que ela produz. O <strong>ascendente</strong> espera: vai guardando símbolos e só decide depois de ter visto o lado direito <strong>inteiro</strong>. É como montar um quebra-cabeça: junte peças até reconhecer uma figura e troque-as por ela.</p>
+<p>Esperar tem uma vantagem enorme: mais informação na hora da decisão. Por isso a análise ascendente aceita mais gramáticas que a LL(1), inclusive com recursão à esquerda, sem nenhuma transformação. É o método do Yacc e do Bison.</p>
+</div>
+</section>
+
+<section id="acoes" data-toc="As duas ações" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-hand text-sky-400 mr-2"></i>Só duas ações</h2>
+<div class="ah-prose">
+<p>O analisador tem uma pilha e a entrada. A cada passo, faz uma de duas coisas:</p>
+<ul><li><strong>Empilhar</strong> (<em>shift</em>): passa o próximo símbolo da entrada para a pilha.</li><li><strong>Reduzir</strong> (<em>reduce</em>): o topo da pilha é igual ao lado direito de uma produção <code>A → β</code>. Retira β e põe A.</li></ul>
+<p>Termina com <strong>aceitar</strong>, quando a pilha tem só o símbolo inicial e a entrada acabou, ou com <strong>erro</strong>.</p>
+<h3>Exemplo resolvido: id * id</h3>
+<p>Com <code>E → E + T | T</code>, <code>T → T * F | F</code>, <code>F → ( E ) | id</code>:</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Pilha</th><th>Entrada</th><th>Ação</th></tr></thead><tbody><tr><td></td><td><code>id * id $</code></td><td>empilha</td></tr><tr><td><code>id</code></td><td><code>* id $</code></td><td>reduz por F → id</td></tr><tr><td><code>F</code></td><td><code>* id $</code></td><td>reduz por T → F</td></tr><tr><td><code>T</code></td><td><code>* id $</code></td><td><strong>empilha</strong> (por que não reduz por E → T?)</td></tr><tr><td><code>T *</code></td><td><code>id $</code></td><td>empilha</td></tr><tr><td><code>T * id</code></td><td><code>$</code></td><td>reduz por F → id</td></tr><tr><td><code>T * F</code></td><td><code>$</code></td><td>reduz por T → T * F</td></tr><tr><td><code>T</code></td><td><code>$</code></td><td>reduz por E → T</td></tr><tr><td><code>E</code></td><td><code>$</code></td><td>aceita</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>Leia as reduções de baixo para cima: <code>E ⇒ T ⇒ T * F ⇒ T * id ⇒ F * id ⇒ id * id</code>. É uma derivação <strong>mais à direita</strong>, de trás para a frente. Daí o nome <strong>LR</strong>: lê da esquerda (<em>Left</em>) e produz a derivação mais à direita (<em>Rightmost</em>) ao contrário.</p>
+</div>
+<div id="lab-anima" class="my-4"></div>
+</section>
+
+<section id="handle" data-toc="O handle" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-hand-holding text-emerald-400 mr-2"></i>A pergunta difícil: já é hora de reduzir?</h2>
+<div class="ah-prose">
+<p>Na quarta linha, a pilha tem <code>T</code>, e existe a produção <code>E → T</code>. Por que não reduzir?</p>
+<p>Porque o resultado seria <code>E * id</code>, e <strong>não existe</strong> maneira de continuar. Nenhuma produção tem um <code>E</code> seguido de <code>*</code>. O <code>T</code> no topo parecia um lado direito, mas não era a peça certa naquele momento.</p>
+<p>A peça certa chama-se <strong>handle</strong>: um lado direito no topo da pilha cuja redução é um passo correto em direção ao símbolo inicial. Duas propriedades salvam o método:</p>
+<ol><li>O <em>handle</em> está sempre no <strong>topo</strong> da pilha, nunca enterrado no meio. Por isso a pilha basta.</li><li>Se a gramática não é ambígua, em cada situação há <strong>um só</strong> <em>handle</em>.</li></ol>
+<p>Reconhecer o <em>handle</em> é todo o problema da análise ascendente. Os tópicos 9 e 10 constroem um autômato que faz isso sem errar.</p>
+</div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> O <code>*</code> à frente é um aviso: "este T ainda vai crescer". O <code>+</code> ou o fim dizem o contrário: "este T acabou". Olhar um símbolo à frente é o que permite distinguir os dois casos.</div></div>
+</section>
+
+<section id="jogo" data-toc="Jogo: seja o analisador" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-gamepad text-amber-400 mr-2"></i>Jogo: seja você o analisador</h2>
+<div class="ah-prose">
+<p>Escolha a ação em cada passo. Uma decisão errada é aceita pelo jogo, e você descobrirá mais tarde que ficou preso, exatamente como aconteceria com um analisador mal construído.</p>
+</div>
+<div id="lab-jogo" class="my-4"></div>
+</section>
+
+<section id="conflitos" data-toc="Conflitos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-code-compare text-violet-400 mr-2"></i>Dois tipos de conflito</h2>
+<div class="ah-prose">
+<p>Às vezes, mesmo olhando um símbolo, há mais de uma ação possível:</p>
+<h3>Empilha-reduz (<em>shift-reduce</em>)</h3>
+<p>Pilha <code>if E then S</code>, próximo <code>else</code>. Pode-se reduzir a <code>S</code> (o <code>else</code> é do <code>if</code> de fora) ou empilhar o <code>else</code> (é deste). É o "senão" pendente. O Yacc <strong>empilha</strong> por padrão, e acerta.</p>
+<p>Com a gramática ambígua <code>E → E + E | E * E | id</code>, a pilha <code>E + E</code> e o próximo <code>*</code>: reduzir dá precedência à soma; empilhar, à multiplicação. A resposta depende da precedência, que pode ser informada à parte (tópico 10).</p>
+<h3>Reduz-reduz (<em>reduce-reduce</em>)</h3>
+<p>Pilha <code>id</code>, e duas produções servem: <code>expr → id</code> e <code>param → id</code>. O analisador não sabe que tipo de coisa esse nome é. Em geral indica gramática mal desenhada. O Yacc escolhe a que foi escrita primeiro, e quase sempre isso <strong>não</strong> é o que você quer.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Empilha-reduz pode ser inofensivo se você entendeu a causa. Reduz-reduz é sinal de problema: pare e reveja a gramática.</div></div>
+</section>
+
+<section id="comparacao" data-toc="LL e LR lado a lado" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-scale-balanced text-rose-400 mr-2"></i>Descendente e ascendente lado a lado</h2>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th></th><th>Descendente (LL)</th><th>Ascendente (LR)</th></tr></thead><tbody><tr><td>Árvore</td><td>da raiz às folhas</td><td>das folhas à raiz</td></tr><tr><td>A pilha guarda</td><td>o que <strong>falta</strong> encontrar</td><td>o que já foi <strong>encontrado</strong></td></tr><tr><td>Decide a produção</td><td>ao ver o seu começo</td><td>ao ver o seu fim</td></tr><tr><td>Recursão à esquerda</td><td>proibida</td><td>bem-vinda</td></tr><tr><td>Escrita à mão</td><td>natural</td><td>impraticável; usa gerador</td></tr><tr><td>Mensagens de erro</td><td>fáceis de caprichar</td><td>mais difíceis</td></tr></tbody></table></div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Com <code>S → ( S ) S | ε</code>, faça a tabela de empilhar e reduzir para <code>( )</code>.</summary><div><div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Pilha</th><th>Entrada</th><th>Ação</th></tr></thead><tbody><tr><td></td><td><code>( ) $</code></td><td>empilha</td></tr><tr><td><code>(</code></td><td><code>) $</code></td><td>reduz por S → ε</td></tr><tr><td><code>( S</code></td><td><code>) $</code></td><td>empilha</td></tr><tr><td><code>( S )</code></td><td><code>$</code></td><td>reduz por S → ε</td></tr><tr><td><code>( S ) S</code></td><td><code>$</code></td><td>reduz por S → ( S ) S</td></tr><tr><td><code>S</code></td><td><code>$</code></td><td>aceita</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>Reduzir por uma produção vazia não retira nada: só empilha o S.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Na gramática de expressões, a pilha é <code>E + T</code> e o próximo é <code>*</code>. Qual é a ação? E se for <code>+</code>?</summary><div><div class="ah-prose">
+<p>Com <code>*</code>, <strong>empilha</strong>: o T ainda vai crescer, e reduzir a E faria a soma antes. Com <code>+</code>, <strong>reduz</strong> por <code>E → E + T</code>: a soma da esquerda está completa, e isso faz a associatividade à esquerda.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Por que a recursão à direita gasta mais pilha em um analisador LR?</summary><div><div class="ah-prose">
+<p>Em <code>L → id , L | id</code>, nenhuma redução acontece antes do último elemento: todos os <code>id</code> e vírgulas ficam empilhados. Com mil elementos, são duas mil posições. Em <code>L → L , id | id</code>, cada elemento é reduzido assim que chega, e a pilha nunca passa de três símbolos.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Faça à mão a tabela de <code>( id + id ) * id</code> e confira com a animação.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No jogo, reduza <code>T</code> a <code>E</code> quando o próximo símbolo é <code>*</code>. Quantos passos depois você percebe que está preso? O que isso diz sobre a detecção de erros?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Troque a gramática da animação por uma com recursão à direita e compare a altura máxima da pilha para uma lista de seis elementos.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Seção 4.5.</li>
+<li class="text-slate-300 leading-relaxed">KNUTH, Donald E. On the Translation of Languages from Left to Right. <em>Information and Control</em>, v. 8, n. 6, p. 607-639, 1965. O artigo que criou a análise LR. <a class="ah-cita" href="https://doi.org/10.1016/S0019-9958%2865%2990426-2" target="_blank" rel="noopener">doi.org/10.1016/S0019-9958(65)90426-2</a>.</li>
+<li class="text-slate-300 leading-relaxed">COOPER, Keith D.; TORCZON, Linda. <em>Engineering a Compiler</em>. 3. ed. Morgan Kaufmann, 2022. Seção 3.4.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">O que é um handle?</p>
+<button class="ah-quiz-opt">Qualquer trecho da pilha igual a um lado direito</button>
+<button class="ah-quiz-opt">Um lado direito no topo da pilha cuja redução é um passo correto rumo ao símbolo inicial</button>
+<button class="ah-quiz-opt">O próximo símbolo da entrada</button>
+<button class="ah-quiz-opt">O símbolo inicial da gramática</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Parecer um lado direito não basta. A redução precisa permitir que a análise continue.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">A pilha é T e o próximo símbolo é *. Por que não reduzir por E → T?</p>
+<button class="ah-quiz-opt">Porque T não é lado direito de nenhuma produção</button>
+<button class="ah-quiz-opt">Porque a entrada não acabou</button>
+<button class="ah-quiz-opt">Porque nenhuma derivação tem E seguido de *</button>
+<button class="ah-quiz-opt">Porque a pilha só tem um símbolo</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">A redução levaria a E * id, que não é forma sentencial desta gramática.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Diante de um conflito reduz-reduz, qual é a melhor atitude?</p>
+<button class="ah-quiz-opt">Ignorar, o gerador escolhe a certa</button>
+<button class="ah-quiz-opt">Trocar a ordem das produções até funcionar</button>
+<button class="ah-quiz-opt">Rever a gramática, porque duas estruturas estão se confundindo</button>
+<button class="ah-quiz-opt">Aumentar a pilha</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O gerador escolhe a primeira escrita, o que raramente é a intenção. O conflito mostra que a gramática não distingue dois casos.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+var G0 = 'E -> E + T | T\nT -> T * F | F\nF -> ( E ) | id';
+var floresta = function (nos, k) { return nos.length ? '<div class="cc-rolo" style="display:flex;gap:.4rem;align-items:flex-start">' + nos.map(function (n, i) { return CC.arvore(k && i >= nos.length - k ? { r: n.r, e: 'on', f: n.f } : n, { dy: 42 }); }).join('') + '</div>' : ''; };
+CC.roteiro('lab-anima', { controles: [{ id: 'g', r: 'Gramática', area: 3, v: G0 }, { id: 'w', r: 'Entrada', texto: true, v: 'id * id + id' }], quadros: function (v) {
+  var g = CC.gram(v.g), L = CC.lr(g, 'LALR'), toks = CC.tokens(g, v.w), ent = toks.concat('$'), R = CC.parseLR(L, toks), pg = 0;
+  if (L.conf.length) throw new Error('Esta gramática tem ' + L.conf.length + ' conflito(s). Use uma sem ambiguidade; o tópico 10 trata dos conflitos.');
+  return R.passos.map(function (p) {
+    var pos = ent.length - p.ent.length, topo = p.nos.length ? p.nos[p.nos.length - 1].r : '', pe = null;
+    var cand = g.P.filter(function (q) { var n = q.d.length; return n && n <= p.nos.length && q.d.every(function (s, i) { return p.nos[p.nos.length - n + i].r === s; }); });
+    if (p.ev === 'empilha' && cand.length && pg < 2) { pg++; pe = { q: 'O topo casa com <code>' + LAB.esc(CC.txtP(cand[0])) + '</code>, e o próximo símbolo é <code>' + LAB.esc(p.ent[0]) + '</code>. O que fazer?', ops: ['reduzir por ' + CC.txtP(cand[0]), 'empilhar ' + p.ent[0]], c: 1, e: 'O símbolo à frente mostra que a estrutura ainda vai crescer. Reduzir agora travaria a análise.' }; }
+    var t = p.ev === 'empilha' ? (pe ? 'Há uma redução à vista. Ela é o handle?' : '<strong>Empilha</strong> <code>' + LAB.esc(p.ent[0]) + '</code>.') : p.ev === 'reduz' ? '<strong>Reduz</strong> por <code>' + LAB.esc(CC.txtP(p.p)) + '</code>: ' + (p.k ? 'o que está destacado vira um nó ' + LAB.esc(p.p.a) + '.' : 'a produção é vazia, e um ' + LAB.esc(p.p.a) + ' surge do nada.') : p.ev === 'aceita' ? '<strong>Aceita.</strong> Sobrou só ' + g.ini + ' e a entrada terminou. A árvore nasceu das folhas.' : '<strong>' + LAB.esc(p.acao) + '.</strong> Era esperado: <code>' + LAB.esc(p.esp.join(' ')) + '</code>.';
+    return { t: t, p: pe, v: [{ rot: 'Pilha (topo à direita)', caixas: p.nos.length ? p.nos.map(function (n, i) { return [n.r, p.ev === 'reduz' && i >= p.nos.length - p.k ? 'on' : g.N.indexOf(n.r) >= 0 ? 'info' : '']; }) : [['vazia', 'off']] }, CC.fita(ent, pos), floresta(p.nos, p.ev === 'reduz' ? p.k : 0)] };
+  });
+} });
+(function () {
+  var g = CC.gram(G0), L = CC.lr(g, 'SLR'), fases = ['id + id', 'id * id', 'id + id * id', '( id + id ) * id'], f = 0, nos, pos, toks, msg, hist;
+  var el = document.getElementById('lab-jogo'); el.classList.add('lab');
+  var zera = function () { toks = fases[f].split(' ').concat('$'); pos = 0; nos = []; hist = 0; msg = LAB.nota('A pilha está vazia. Qual é a primeira ação?'); };
+  /* há continuação? simula o autômato LR sobre a pilha atual */
+  var viavel = function () { var i, c, s = 0; for (i = 0; i < nos.length; i++) { s = L.E[s].ir[nos[i]]; if (s == null) return false; }
+    var pil = [0]; for (i = 0; i < nos.length; i++) pil.push(L.E[pil[pil.length - 1]].ir[nos[i]]); var j = pos; for (c = 0; c < 200; c++) { var x = (L.A[pil[pil.length - 1]][toks[j]] || [])[0]; if (!x) return false; if (x === 'ac') return true; if (x[0] === 's') { pil.push(+x.slice(1)); j++; } else { var p = L.P[+x.slice(1)]; pil.splice(pil.length - p.d.length); pil.push(L.irA[pil[pil.length - 1]][p.a]); } } return false; };
+  var red = function () { return g.P.filter(function (p) { return p.d.length <= nos.length && p.d.every(function (s, i) { return nos[nos.length - p.d.length + i] === s; }); }); };
+  var pinta = function () {
+    var fim = nos.length === 1 && nos[0] === 'E' && toks[pos] === '$', rs = red(), preso = !fim && !rs.length && toks[pos] === '$';
+    if (fim) msg = LAB.nota('<strong>Aceita</strong>, em ' + hist + ' ações. ' + (f < fases.length - 1 ? 'Passe para a próxima fase.' : 'Você completou todas as fases.'), 'ok');
+    else if (preso) msg = LAB.nota('<strong>Preso.</strong> Não há o que empilhar nem o que reduzir. Alguma redução anterior não era o handle. Recomece e procure qual.', 'bad');
+    el.innerHTML = '<div class="lab-mis"><div class="lab-mis-n">' + fases.map(function (x, i) { return '<button type="button" data-f="' + i + '" class="' + (i === f ? 'on' : '') + '">Fase ' + (i + 1) + '</button>'; }).join('') + '</div></div><div class="lab-palco">' + LAB.vis([{ rot: 'Gramática', cod: CC.txtG(g).split('\n') }, { rot: 'Pilha (topo à direita)', caixas: nos.length ? nos.map(function (n) { return [n, g.N.indexOf(n) >= 0 ? 'info' : '']; }) : [['vazia', 'off']] }, CC.fita(toks, pos)]) + '</div><div class="lab-ctl">' + (toks[pos] !== '$' ? '<button type="button" class="ah-btn ah-btn-primary" data-s="1">Empilhar ' + LAB.esc(toks[pos]) + '</button>' : '') + rs.map(function (p) { return '<button type="button" class="ah-btn ah-btn-ghost" data-r="' + g.P.indexOf(p) + '">Reduzir ' + LAB.esc(CC.txtP(p)) + '</button>'; }).join('') + '<button type="button" class="ah-btn ah-btn-ghost" data-d="1"><i class="fa-solid fa-lightbulb"></i> Ainda tenho saída?</button><button type="button" class="ah-btn ah-btn-ghost" data-z="1" aria-label="Recomeçar"><i class="fa-solid fa-rotate-left"></i></button></div>' + msg;
+  };
+  el.addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (!b) return; var d = b.dataset; msg = '';
+    if (d.f) { f = +d.f; zera(); } else if (d.z) zera(); else if (d.s) { nos.push(toks[pos++]); hist++; } else if (d.r) { var p = g.P[+d.r]; nos.splice(nos.length - p.d.length); nos.push(p.a); hist++; } else if (d.d) { var ok = viavel(); msg = LAB.nota(ok ? 'Sim. Desta situação ainda é possível aceitar.' : 'Não. Alguma redução anterior tirou você do caminho.', ok ? 'ok' : 'warn'); } pinta(); });
+  zera(); pinta();
+})();
+})();
+</script>
+</body>
+</html>

@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="hpc/13-multi-gpu-mpi-cuda">
@@ -129,6 +130,49 @@ passo_bordas&lt;&lt;&lt;grade_bordas, bloco&gt;&gt;&gt;(du, dv, n);             
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-orange-400 mr-2"></i>Comunicar sem parar de calcular</h2>
+<div class="ah-prose">
+<p>Ao dobrar o número de GPUs, o cálculo de cada uma cai pela metade, e a borda que ela troca, não. Em algum ponto, a comunicação domina. Há três formas de empurrar esse ponto para a frente.</p>
+<h3>1. Sobrepor</h3>
+</div>
+<pre class="ah-code my-4"><code>1. calcula as bordas                     (kernel pequeno, stream A)
+2. inicia o envio e a recepção de halos  (não bloqueante)
+3. calcula o interior                    (kernel grande, stream B)
+4. espera os halos e troca os vetores</code></pre>
+<div class="ah-prose">
+<p>O tempo por passo deixa de ser <code>cálculo + comunicação</code> e passa a ser, aproximadamente, <code>máximo(interior, comunicação) + bordas</code>. Enquanto o interior durar mais que a troca, a comunicação é de graça.</p>
+<h3>2. Encurtar o caminho</h3>
+<p>Sem suporte especial, o halo faz GPU → memória da CPU → rede → memória da CPU → GPU. Com MPI ciente de CUDA e GPUDirect RDMA, a placa de rede lê direto da GPU. Entre GPUs do mesmo nó, NVLink evita o PCIe.</p>
+<h3>3. Comunicar menos vezes</h3>
+<p>Com um halo de largura 2, trocam-se dados a cada <strong>dois</strong> passos, recalculando algumas células na fronteira. Troca-se um pouco de cálculo repetido por metade da latência.</p>
+<h3>O que mais quebra na escala</h3>
+<p>- <strong>Coletivas</strong>: um <code>Allreduce</code> por passo para testar convergência pode custar mais que os halos. - <strong>Desequilíbrio</strong>: uma GPU com mais trabalho, ou mais quente e mais lenta, atrasa todas. - <strong>Entrada e saída</strong>: mil processos gravando em mil arquivos derrubam o sistema de arquivos. Use E/S paralela (MPI-IO, HDF5). - <strong>Falhas</strong>: com milhares de placas, uma falha por dia é normal. Grave pontos de retomada.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Confirme que cada processo usa uma GPU <strong>diferente</strong>. O erro clássico é todos ficarem na GPU 0: o programa funciona, dá o resultado certo e não acelera nada.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: até quantas GPUs vale a pena?" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-orange-400 mr-2"></i>Laboratório: até quantas GPUs vale a pena?</h2>
+<div class="ah-prose">
+<p>Uma malha N × N dividida em faixas. Ative a sobreposição e veja o ponto de saturação se mover.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-orange-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Por passo: interior 800 µs, bordas 20 µs, halos 300 µs. Qual o ganho da sobreposição? E com 4 vezes mais GPUs?</summary><div><div class="ah-prose">
+<p>Agora: 1.120 µs contra máximo(800, 300) + 20 = 820 µs, 27% menos. Com 4 vezes mais GPUs, o interior cai a 200 µs: 520 µs contra 320 µs. A comunicação passou a mandar, e dobrar as GPUs de novo quase não ajuda.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Quatro processos em um nó com quatro GPUs, e o speedup é 1,0. Qual é a primeira verificação?</summary><div><div class="ah-prose">
+<p>Se todos estão na mesma GPU. Imprima rank e dispositivo de cada um e olhe <code>nvidia-smi</code> durante a execução. Causas comuns: faltou <code>cudaSetDevice</code> ou <code>CUDA_VISIBLE_DEVICES</code> está igual para todos.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-5"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
   <div class="space-y-5">
@@ -167,5 +211,14 @@ passo_bordas&lt;&lt;&lt;grade_bordas, bloco&gt;&gt;&gt;(du, dv, n);             
 
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js?v=tema3"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+LAB.sim('lab-tema',{controles:[{id:'n',r:'N (malha N × N)',ops:[[8192,'8.192'],[16384,'16.384'],[32768,'32.768']],v:16384},{id:'v',r:'Velocidade de uma GPU',min:1,max:20,v:5,u:' bilhões de células/s'},{id:'b',r:'Banda do halo',min:1,max:100,v:10,u:' GB/s'},{id:'a',r:'Latência por troca',min:1,max:100,v:20,u:' µs'},{id:'p',r:'GPUs (marca)',ops:[2,4,8,16,32,64,128].map(x=>[x,''+x]),v:16}],saida:v=>{
+ const cel=v.n*v.n/(v.v*1000),h=2*(v.a+v.n*8/(v.b*1000)),bo=2*v.n/(v.v*1000)+5,s=(p,o)=>{if(p===1)return 1;const c=cel/p;return cel/(o?Math.max(c,h)+bo:c+h)},P=[1,2,4,8,16,32,64,128],p=v.p,l=(n,o)=>[n,LAB.fmt(cel/s(p,o),0)+' µs',LAB.fmt(s(p,o),1)+'×',LAB.fmt(s(p,o)/p*100,0)+'%'];
+ return [LAB.linhas({series:[{n:'ideal',pts:P.map(x=>[x,x]),cor:'off',trac:1},{n:'sem sobreposição',pts:P.map(x=>[x,s(x,0)]),cor:'warn'},{n:'com sobreposição',pts:P.map(x=>[x,s(x,1)]),cor:'ok'}],x:'GPUs (log)',y:'speedup (log)',xlog:1,ylog:1,marca:p}),{tab:{c:['com '+p+' GPUs','tempo por passo','speedup','eficiência'],l:[l('sem sobreposição',0),l('com sobreposição',1)]}},LAB.nota('Cálculo por GPU: '+LAB.fmt(cel/p,0)+' µs. Troca de halos: '+LAB.fmt(h,0)+' µs. '+(cel/p>h?'O interior ainda dura mais que a troca: a sobreposição esconde a comunicação.':'A troca já dura mais que o cálculo. Só uma rede melhor, um corte em duas dimensões ou uma malha maior ajudam.'),cel/p>h?'ok':'warn')]}})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

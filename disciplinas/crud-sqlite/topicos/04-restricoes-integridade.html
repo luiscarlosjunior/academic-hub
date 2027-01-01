@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗄️</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="sqlite/04-restricoes-integridade">
@@ -166,6 +167,44 @@ print(&quot;  &quot;, tentar(con2, &quot;INSERT INTO filho (pai_id) VALUES (999)
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-sky-400 mr-2"></i>O banco como última linha de defesa</h2>
+<div class="ah-prose">
+<p>Uma restrição é uma frase que o banco mantém verdadeira <strong>para sempre</strong>, para qualquer programa. A validação na tela melhora a experiência; a restrição garante o dado. As duas são necessárias, e só a segunda resiste a importações, scripts e defeitos.</p>
+<h3>Traduza a regra para uma frase sem exceção</h3>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Regra do negócio</th><th>Restrição</th></tr></thead><tbody><tr><td>todo livro tem título</td><td><code>NOT NULL</code> e <code>CHECK (length(trim(titulo)) &gt; 0)</code></td></tr><tr><td>o e-mail não se repete</td><td><code>UNIQUE</code></td></tr><tr><td>a devolução não vem antes da saída</td><td><code>CHECK (data_volta IS NULL OR data_volta &gt;= data_saida)</code></td></tr><tr><td>um exemplar só pode ter um empréstimo <strong>aberto</strong></td><td><code>CREATE UNIQUE INDEX ... WHERE data_volta IS NULL</code></td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>A última linha usa um <strong>índice único parcial</strong>: a unicidade vale só para as linhas que atendem ao <code>WHERE</code>. É a forma mais segura de impedir o empréstimo duplo, pois resiste a dois atendentes clicando no mesmo instante.</p>
+<h3>NULL passa pelo CHECK</h3>
+<p>Um <code>CHECK</code> só recusa quando o resultado é <strong>falso</strong>. Com <code>preco</code> nulo, <code>preco &gt;= 0</code> resulta em NULL, que não é falso, e a linha entra. Se o valor é obrigatório, acrescente <code>NOT NULL</code>.</p>
+<h3>Por que "verificar antes" não basta</h3>
+<p>O programa consulta "este e-mail existe?", recebe "não" e insere. Entre a consulta e o INSERT, outro usuário pode ter inserido o mesmo e-mail. Essa janela é uma <strong>condição de corrida</strong>. Com <code>UNIQUE</code>, o banco decide no momento da gravação. Basta tratar o erro.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> No SQLite, a chave estrangeira só é verificada depois de <code>PRAGMA foreign_keys = ON</code>, a cada conexão.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: tente estragar os dados" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-sky-400 mr-2"></i>Laboratório: tente estragar os dados</h2>
+<div class="ah-prose">
+<p>Seu objetivo é fazer o banco recusar cada operação pelo motivo certo. Na última missão, crie a proteção que falta.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-sky-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Escreva a restrição: "desconto entre 0 e 100, e só para pedidos pagos".</summary><div><div class="ah-prose">
+<p><code>CHECK (desconto BETWEEN 0 AND 100 AND (desconto = 0 OR pago = 1))</code>, com <code>NOT NULL</code> nas duas colunas. A segunda parte é a implicação "se há desconto, está pago", escrita como <code>¬p ∨ q</code>.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Dois clientes sem e-mail podem existir se a coluna é <code>UNIQUE</code>?</summary><div><div class="ah-prose">
+<p>Sim. NULL não é igual a outro NULL, então o SQLite aceita vários. É o comportamento desejado para um dado opcional.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="exercicios" data-toc="Exercícios" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-3"><i class="fa-solid fa-shield-halved text-sky-400 mr-2"></i>Exercícios</h2>
   <div class="ah-prose">
@@ -198,5 +237,15 @@ print(&quot;  &quot;, tentar(con2, &quot;INSERT INTO filho (pai_id) VALUES (999)
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){LAB.sql('lab-tema',{inicial:"INSERT INTO livro (titulo, preco) VALUES ('Teste', -5);",missoes:[
+{e:'Provoque a recusa de um livro com preço negativo.',dica:'O CHECK está na coluna preco.',sol:"INSERT INTO livro (titulo, preco) VALUES ('Teste', -5);",erro:'CHECK'},
+{e:'Registre um empréstimo de um livro que não existe e veja a recusa.',dica:'Use livro_id = 99.',sol:"INSERT INTO emprestimo (livro_id, cliente_id, data_saida) VALUES (99, 1, '2026-05-01');",erro:'FOREIGN KEY'},
+{e:'Insira um livro com preço NULL. O CHECK deixa passar? Mostre título e preço do livro inserido.',dica:'INSERT e depois SELECT, no mesmo texto.',sol:"INSERT INTO livro (titulo, preco) VALUES ('Sem preço', NULL);\nSELECT titulo, preco FROM livro WHERE preco IS NULL;",confere:'SELECT count(*) FROM livro WHERE preco IS NULL;',ok:'NULL >= 0 não é falso, então o CHECK não recusa.'},
+{e:'Crie o índice único parcial que impede dois empréstimos abertos do mesmo livro e prove que ele funciona com o livro 3, que já está emprestado.',dica:'CREATE UNIQUE INDEX nome ON emprestimo(livro_id) WHERE data_volta IS NULL;',sol:"CREATE UNIQUE INDEX um_aberto ON emprestimo(livro_id) WHERE data_volta IS NULL;\nINSERT INTO emprestimo (livro_id, cliente_id, data_saida) VALUES (3, 2, '2026-05-01');",erro:'UNIQUE',ok:'Agora nem dois atendentes ao mesmo tempo conseguem emprestar o mesmo livro.'}]})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

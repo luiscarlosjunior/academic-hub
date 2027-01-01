@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎓</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="poo/concorrencia-invariantes">
@@ -342,6 +343,46 @@ public class Main {
 </code></pre></details>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-emerald-400 mr-2"></i>Contar os entrelaçamentos</h2>
+<div class="ah-prose">
+<p>Duas threads com três passos cada podem se misturar de <strong>20</strong> maneiras. Com dez passos cada, são 184.756. Um teste executa uma delas, quase sempre a mais comum. Por isso o erro de concorrência passa em mil testes e aparece em produção, no dia de maior movimento.</p>
+<h3>Verificar e agir</h3>
+<p>O padrão perigoso é sempre o mesmo: <strong>leio</strong>, <strong>decido</strong>, <strong>escrevo</strong>. Entre ler e escrever, o mundo pode mudar. Aparece como <code>if (saldo &gt;= v) saldo -= v</code>, como "se o arquivo não existe, crie" e como "se o e-mail está livre, cadastre". Deixar cada passo seguro não basta: o <strong>conjunto</strong> precisa ser indivisível. Uma <code>ConcurrentHashMap</code> com <code>if (!m.containsKey(k)) m.put(k, v)</code> continua errada. Use <code>putIfAbsent</code>.</p>
+<h3>Três estratégias</h3>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Estratégia</th><th>Ideia</th><th>Boa quando</th></tr></thead><tbody><tr><td>trava</td><td>só um entra por vez</td><td>há disputa frequente ou o trecho é longo</td></tr><tr><td>comparar e trocar (CAS)</td><td>grave só se ninguém mudou; senão, repita</td><td>a disputa é rara e o dado é pequeno</td></tr><tr><td>confinamento ou imutabilidade</td><td>não compartilhe, ou não mude</td><td>sempre que possível</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>A última costuma ser esquecida e é a mais simples. O que não é compartilhado ou não muda não tem corrida.</p>
+<h3>A trava pertence ao invariante</h3>
+<p>Não pergunte "que variável protejo?", e sim "<strong>que regra</strong> protejo?". Se a regra envolve saldo e limite, a <strong>mesma</strong> trava cobre os dois em todo lugar que os lê ou altera. Duas travas separadas protegem as variáveis e não a regra.</p>
+<h3>Além do processo</h3>
+<p>Com dois servidores, <code>synchronized</code> não serve: cada um tem a própria memória. A regra precisa ir para onde o dado é único, em geral o banco: <code>UPDATE conta SET saldo = saldo - 80 WHERE id = 1 AND saldo &gt;= 80</code>, e confira quantas linhas mudaram.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> <code>volatile</code> dá visibilidade, não atomicidade. <code>contador++</code> em uma variável <code>volatile</code> ainda perde incrementos.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: todas as ordens possíveis" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-emerald-400 mr-2"></i>Laboratório: todas as ordens possíveis</h2>
+<div class="ah-prose">
+<p>Saldo de R$ 100, e dois saques de R$ 80 ao mesmo tempo. O laboratório gera <strong>todos</strong> os entrelaçamentos e mostra o que você escolher.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Dois métodos <code>synchronized</code>, <code>temVaga()</code> e <code>reservar()</code>. O código faz <code>if (s.temVaga()) s.reservar();</code>. Há problema?</summary><div><div class="ah-prose">
+<p>Sim. Cada método é atômico, mas a trava é solta entre eles, e outra thread reserva a última vaga nesse intervalo. Ofereça <code>boolean tentarReservar()</code>, que testa e reserva em uma só chamada.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. A thread 1 transfere de A para B, e a 2, de B para A, cada uma travando origem e depois destino. Descreva a falha e a correção.</summary><div><div class="ah-prose">
+<p>A 1 trava A, a 2 trava B, e cada uma espera pela outra: <em>deadlock</em>. Trave sempre na mesma <strong>ordem global</strong>, por exemplo pelo menor número de conta, qualquer que seja a direção da transferência.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="exercicios" data-toc="Exercícios" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-3"><i class="fa-solid fa-bolt text-fuchsia-400 mr-2"></i>Exercícios</h2>
   <div class="ah-prose">
@@ -375,5 +416,14 @@ public class Main {
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js?v=tema3"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+LAB.sim('lab-tema',{controles:[{id:'e',r:'Estratégia',ops:[['n','sem proteção: lê, testa, grava'],['c','comparar e trocar (CAS)'],['t','trava em torno dos três passos']],v:'n'},{id:'k',r:'Entrelaçamento',min:1,max:20,v:3}],saida:v=>{
+ const O=[];(function g(s,a,b){if(s.length===6)return O.push(s);if(a<3)g(s+'A',a+1,b);if(b<3)g(s+'B',a,b+1)})('',0,0);const roda=s=>{let sal=100,ent=0;const P={A:0,B:0},L={},Ok={},l=[];for(const c of s){const p=P[c]++,n=c==='A'?'Ana':'Beto';if(p===0){L[c]=sal;l.push([n,'lê o saldo',sal])}else if(p===1){Ok[c]=L[c]>=80;l.push([n,'testa '+L[c]+' ≥ 80: '+(Ok[c]?'sim':'não'),sal])}else if(!Ok[c])l.push([n,'recusa o saque',sal]);else if(v.e==='c'&&sal!==L[c]){if(sal>=80){sal-=80;ent+=80}l.push([n,'esperava '+L[c]+', achou '+sal+': tenta de novo e recusa',sal])}else{sal=L[c]-80;ent+=80;l.push([n,'grava '+sal+' e entrega 80',sal])}}return {l,sal,ent,bad:ent>100}};
+ const V=v.e==='t'?O.filter(s=>s==='AAABBB'||s==='BBBAAA'):O,R=V.map(roda),k=Math.min(v.k,V.length)-1,r=R[k],nb=R.filter(x=>x.bad).length;return [{rot:'as '+V.length+' ordens possíveis (vermelho: o banco perde dinheiro)',caixas:V.map((s,i)=>[i+1+(i===k?' ◄':''),R[i].bad?'bad':'ok'])},{tab:{c:['quem','passo','saldo no banco'],l:r.l}},LAB.cartoes([['dinheiro entregue','R$ '+r.ent,r.bad?'bad':'ok'],['ordens com erro',nb+' de '+V.length,nb?'bad':'ok']]),LAB.nota(v.e==='n'?'Só duas das vinte ordens são seguras: as que rodam uma pessoa inteira e depois a outra. Mas, na prática, os passos duram nanossegundos e essas duas são as mais comuns. Por isso o teste passa.':v.e==='c'?'Todas as ordens funcionam. Quem chega depois percebe que o valor mudou, relê e decide de novo.':'A trava elimina dezoito das vinte ordens. Restam as duas em série.',nb?'warn':'ok')]}})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

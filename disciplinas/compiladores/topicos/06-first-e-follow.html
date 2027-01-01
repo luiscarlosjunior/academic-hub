@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FIRST e FOLLOW sem decorar · Compiladores · AcademicHub</title>
+<meta name="description" content="Conjuntos FIRST e FOLLOW explicados com intuição, regras, exemplo resolvido linha a linha e laboratório que mostra o motivo de cada símbolo incluído.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/06-first-e-follow">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-forward-fast text-fuchsia-400 mr-2"></i>Duas perguntas simples</h2>
+<div class="ah-prose">
+<p>Este é o ponto em que muita gente se perde na disciplina, quase sempre porque decorou regras sem saber a pergunta que elas respondem. São só duas:</p>
+<ul><li><strong>FIRST(X)</strong>: se eu vou ler um X, <strong>por qual símbolo ele pode começar</strong>?</li><li><strong>FOLLOW(X)</strong>: se acabei de ler um X, <strong>que símbolo pode vir logo depois</strong>?</li></ul>
+<p>O analisador olha um símbolo à frente e precisa decidir. FIRST diz "esta regra combina com o que está vindo". FOLLOW diz "talvez esta parte nem exista, e o que está vindo pertence ao que vem depois".</p>
+</div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> Você espera um ônibus numa parada. FIRST é a lista dos ônibus que passam ali. FOLLOW entra quando o trecho é opcional: se o ônibus que chegou é o da parada seguinte, você conclui que a parte opcional não vai acontecer e segue em frente.</div></div>
+</section>
+
+<section id="gramatica" data-toc="A gramática do exemplo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-list text-sky-400 mr-2"></i>A gramática que vamos usar</h2>
+<div class="ah-prose">
+<p>É a das expressões, já sem recursão à esquerda (tópico 5):</p>
+</div>
+<pre class="ah-code my-4"><code>E  → T E'
+E' → + T E' | ε
+T  → F T'
+T' → * F T' | ε
+F  → ( E ) | id</code></pre>
+<div class="ah-prose">
+<p>Antes de tudo, marque quem pode <strong>sumir</strong>, ou seja, derivar ε. São os <strong>anuláveis</strong>. Aqui, <code>E'</code> e <code>T'</code> têm produção vazia. <code>E</code>, <code>T</code> e <code>F</code> não somem nunca: todo caminho passa por um <code>id</code> ou um parêntese. Essa marcação evita a maioria dos erros.</p>
+</div>
+</section>
+
+<section id="first" data-toc="Calculando FIRST" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-arrow-right-from-bracket text-emerald-400 mr-2"></i>FIRST: por onde começa?</h2>
+<div class="ah-prose">
+<p>Para achar FIRST de um lado direito <code>X₁ X₂ X₃</code>, ande da esquerda para a direita:</p>
+<ol><li>Inclua tudo o que está em FIRST(X₁), exceto ε.</li><li>Se X₁ <strong>pode sumir</strong>, o começo também pode ser o de X₂. Inclua FIRST(X₂), exceto ε. E assim por diante.</li><li>Pare no primeiro que não some.</li><li>Se <strong>todos</strong> podem sumir, inclua ε.</li></ol>
+<p>Para um terminal, FIRST é ele mesmo. Para um não terminal, é a união dos seus lados direitos.</p>
+<h3>Exemplo resolvido, de baixo para cima</h3>
+<p>Comece pelos não terminais que começam com terminais:</p>
+<ul><li>FIRST(F) = { <code>(</code>, <code>id</code> }, direto das duas produções.</li><li>FIRST(T') = { <code>*</code>, ε }.</li><li>FIRST(E') = { <code>+</code>, ε }.</li><li>FIRST(T): a regra é <code>F T'</code>. F não some, então paramos nele: { <code>(</code>, <code>id</code> }.</li><li>FIRST(E): a regra é <code>T E'</code>. T não some: { <code>(</code>, <code>id</code> }.</li></ul>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Em FIRST(T), é tentador incluir <code>*</code>. Não entra: para o <code>*</code> ser o primeiro símbolo, F teria de sumir, e F nunca some.</div></div>
+</section>
+
+<section id="follow" data-toc="Calculando FOLLOW" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-arrow-right-to-bracket text-amber-400 mr-2"></i>FOLLOW: o que vem depois?</h2>
+<div class="ah-prose">
+<p>Aqui a atenção muda de lugar. Para FOLLOW(B), procure B nos <strong>lados direitos</strong> de todas as produções e olhe o que há depois dele.</p>
+<ol><li>O símbolo inicial recebe <code>$</code>, o fim da entrada.</li><li>Se há uma produção <code>A → α B β</code>, tudo o que está em FIRST(β), exceto ε, entra em FOLLOW(B).</li><li>Se há <code>A → α B</code>, ou <code>A → α B β</code> com β <strong>podendo sumir</strong>, tudo o que está em FOLLOW(A) entra em FOLLOW(B).</li></ol>
+<p>A regra 3 é a mais difícil de aceitar. Pense assim: se B é o <strong>fim</strong> de um A, então o que vem depois do A vem depois do B. Como em "a última palavra de um capítulo": o que aparece depois dela é o capítulo seguinte.</p>
+<h3>Exemplo resolvido</h3>
+<p>- <strong>FOLLOW(E)</strong>: inicial, recebe <code>$</code>. Aparece em <code>F → ( E )</code>, seguido de <code>)</code>. Resultado: { <code>$</code>, <code>)</code> }. - <strong>FOLLOW(E')</strong>: aparece no fim de <code>E → T E'</code>. Herda FOLLOW(E): { <code>$</code>, <code>)</code> }. - <strong>FOLLOW(T)</strong>: em <code>E → T E'</code>, vem E' depois. FIRST(E') dá <code>+</code>. E' pode sumir, então herda também FOLLOW(E). Resultado: { <code>+</code>, <code>$</code>, <code>)</code> }. - <strong>FOLLOW(T')</strong>: no fim de <code>T → F T'</code>. Herda FOLLOW(T): { <code>+</code>, <code>$</code>, <code>)</code> }. - <strong>FOLLOW(F)</strong>: em <code>T → F T'</code>, FIRST(T') dá <code>*</code>. T' pode sumir: herda FOLLOW(T). Resultado: { <code>*</code>, <code>+</code>, <code>$</code>, <code>)</code> }.</p>
+<p>Confira com o bom senso. Depois de um fator como <code>id</code>, pode vir <code>*</code>, <code>+</code>, <code>)</code> ou o fim. Pode vir outro <code>id</code>? Não, e ele não está no conjunto.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> ε <strong>nunca</strong> entra em FOLLOW. FOLLOW fala de símbolos que existem na entrada, e o vazio não é um símbolo.</div></div>
+</section>
+
+<section id="laboratorio" data-toc="Laboratório: cada símbolo com o seu motivo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-violet-400 mr-2"></i>Laboratório: quem pôs esse símbolo aí?</h2>
+<div class="ah-prose">
+<p>Use a gramática do exemplo ou a do seu exercício. Cada passo inclui símbolos novos em um conjunto e diz <strong>por qual produção</strong> e <strong>por qual regra</strong>.</p>
+</div>
+<div id="lab-first" class="my-4"></div>
+<div class="ah-prose">
+<p>Experimente <code>S -&gt; A B c</code>, com <code>A -&gt; a | ε</code> e <code>B -&gt; b | ε</code>. Repare como <code>c</code> chega a FIRST(S) depois de atravessar dois símbolos que podem sumir.</p>
+</div>
+</section>
+
+<section id="ponto-fixo" data-toc="Por que repetir até parar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-arrows-rotate text-rose-400 mr-2"></i>Por que a conta é repetida</h2>
+<div class="ah-prose">
+<p>Os conjuntos dependem uns dos outros, às vezes em círculo. FOLLOW(T) precisa de FOLLOW(E), que pode depender de outro que depende de T. Não há uma ordem perfeita.</p>
+<p>A solução é simples: comece com tudo vazio, aplique todas as regras e, se algum conjunto cresceu, aplique de novo. Pare quando uma rodada inteira não mudar nada.</p>
+<p>Isso sempre termina, por dois motivos: os conjuntos <strong>só crescem</strong>, e há um número finito de símbolos para entrar. Esse tipo de cálculo se chama <strong>ponto fixo</strong>. Guarde a ideia, porque ela volta no fecho-ε (tópico 4), nos estados LR (tópico 9) e na análise de fluxo de dados (tópico 22). É a mesma técnica com outros conjuntos.</p>
+</div>
+</section>
+
+<section id="uso" data-toc="Para que serve" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-bullseye text-teal-400 mr-2"></i>Para que servem, em uma frase cada</h2>
+<div class="ah-prose">
+<ul><li><strong>LL(1)</strong> (tópico 7): use a produção <code>A → α</code> quando o próximo símbolo está em FIRST(α), ou em FOLLOW(A) se α pode sumir.</li><li><strong>SLR</strong> (tópico 9): reduza por <code>A → α</code> só quando o próximo símbolo está em FOLLOW(A).</li><li><strong>Recuperação de erros</strong> (tópico 11): quando A dá errado, pule a entrada até um símbolo de FOLLOW(A) e siga como se A tivesse terminado.</li></ul>
+</div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Calcule FIRST e FOLLOW de <code>S → a B D h</code>, <code>B → c C</code>, <code>C → b C | ε</code>, <code>D → E F</code>, <code>E → g | ε</code>, <code>F → f | ε</code>.</summary><div><div class="ah-prose">
+<p>Anuláveis: C, E, F e, por consequência, D.</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Símbolo</th><th>FIRST</th><th>FOLLOW</th><th>Por que esse FOLLOW</th></tr></thead><tbody><tr><td>S</td><td>a</td><td>$</td><td>inicial</td></tr><tr><td>B</td><td>c</td><td>g, f, h</td><td>depois vem D, que pode sumir; depois h</td></tr><tr><td>C</td><td>b, ε</td><td>g, f, h</td><td>é o fim de B</td></tr><tr><td>D</td><td>g, f, ε</td><td>h</td><td>vem h</td></tr><tr><td>E</td><td>g, ε</td><td>f, h</td><td>vem F, que pode sumir; E é então o fim de D</td></tr><tr><td>F</td><td>f, ε</td><td>h</td><td>é o fim de D</td></tr></tbody></table></div></div></details>
+<details class="ah-exerc"><summary>2. Um colega escreveu FOLLOW(E') = { $, ), ε }. Onde está o erro?</summary><div><div class="ah-prose">
+<p>ε não pertence a FOLLOW. Provavelmente copiou FIRST(β) inteiro na regra 2, sem retirar o ε. O ε em FIRST(β) não é incluído: ele só <strong>autoriza</strong> a aplicar a regra 3.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Em <code>S → S a | ε</code>, calcule FIRST(S) e FOLLOW(S).</summary><div><div class="ah-prose">
+<p>S é anulável. Em <code>S a</code>, S pode sumir, e então o primeiro símbolo é <code>a</code>. FIRST(S) = { a, ε }. Para FOLLOW: S é inicial, recebe <code>$</code>; em <code>S → S a</code>, depois de S vem <code>a</code>. FOLLOW(S) = { $, a }.</p>
+<p>Note o problema: <code>a</code> está em FIRST(<code>S a</code>) e em FOLLOW(S). Com <code>a</code> à frente, o analisador LL(1) não sabe se continua ou se encerra. É o preço da recursão à esquerda.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Refaça o exemplo do tópico em uma folha, sem olhar, e confira com o laboratório. Marque em quais símbolos você usou a regra 3.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Calcule FIRST e FOLLOW da gramática original, com recursão: <code>E → E + T | T ; T → T * F | F ; F → ( E ) | id</code>. Compare os FOLLOW com os da versão transformada.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Implemente FIRST em Python com um dicionário de conjuntos e um laço <code>while mudou</code>. São cerca de 15 linhas.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Invente uma gramática em que o cálculo de FOLLOW precise de três rodadas para estabilizar. Use o laboratório para contar.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Seção 4.4.2, com o exemplo 4.30 usado aqui.</li>
+<li class="text-slate-300 leading-relaxed">COOPER, Keith D.; TORCZON, Linda. <em>Engineering a Compiler</em>. 3. ed. Morgan Kaufmann, 2022. Seção 3.3.</li>
+<li class="text-slate-300 leading-relaxed">GRUNE, Dick; JACOBS, Ceriel J. H. <em>Parsing Techniques: A Practical Guide</em>. 2. ed. Springer, 2008. Capítulo 8. <a class="ah-cita" href="https://dickgrune.com/Books/PTAPG_2nd_Edition/" target="_blank" rel="noopener">Página do livro</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Em T → F T', com F não anulável e FIRST(T') = {<em>, ε}, o símbolo </em> pertence a FIRST(T)?</p>
+<button class="ah-quiz-opt">Sim, porque T' está na produção</button>
+<button class="ah-quiz-opt">Não, porque F não pode sumir e esconde o que vem depois</button>
+<button class="ah-quiz-opt">Sim, porque T' é anulável</button>
+<button class="ah-quiz-opt">Só se T for o símbolo inicial</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">FIRST só passa ao símbolo seguinte quando o anterior pode derivar ε.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">A produção é A → α B. O que se inclui em FOLLOW(B)?</p>
+<button class="ah-quiz-opt">FIRST(A)</button>
+<button class="ah-quiz-opt">ε</button>
+<button class="ah-quiz-opt">Tudo o que está em FOLLOW(A)</button>
+<button class="ah-quiz-opt">FIRST(α)</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">B é o fim de A. O que pode vir depois de A pode vir depois de B.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Por que o cálculo sempre termina?</p>
+<button class="ah-quiz-opt">Porque a gramática não tem recursão</button>
+<button class="ah-quiz-opt">Porque os conjuntos só crescem e o número de símbolos é finito</button>
+<button class="ah-quiz-opt">Porque cada regra é aplicada uma só vez</button>
+<button class="ah-quiz-opt">Porque ε é removido no fim</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">É um cálculo de ponto fixo: cresce até não haver mais o que incluir.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+CC.roteiro('lab-first', { controles: [
+  { id: 'g', r: 'Gramática', area: 5, v: "E -> T E'\nE' -> + T E' | ε\nT -> F T'\nT' -> * F T' | ε\nF -> ( E ) | id" },
+  { id: 'q', r: 'Calcular', ops: [['F', 'FIRST'], ['W', 'FOLLOW']], v: 'F' }], quadros: function (v) {
+  var g = CC.gram(v.g), f = CC.first(g), eh = v.q === 'F', R = eh ? f : CC.follow(g, f.F), nome = eh ? 'FIRST' : 'FOLLOW', k = eh ? 'F' : 'W', cj = function (s) { return s.length ? '{ ' + s.join(', ') + ' }' : '{ }'; };
+  var anul = g.N.filter(function (a) { return f.F[a].has(CC.EPS); });
+  var tab = function (S, on) { var c = ['símbolo', nome]; if (!eh) c.splice(1, 0, 'FIRST'); return { tab: { c: c, l: g.N.map(function (a) { var r = [a, cj(S[a] || [])]; if (!eh) r.splice(1, 0, cj([].concat(Array.from(f.F[a])))); return r; }), novo: on != null ? [g.N.indexOf(on)] : [] } }; };
+  var prods = function (p) { return { cod: g.P.map(CC.txtP), em: g.P.indexOf(p) }; };
+  var vazio = {}; g.N.forEach(function (a) { vazio[a] = []; });
+  var Q = [{ t: 'Todos os conjuntos começam vazios. Podem sumir (anuláveis): ' + (anul.length ? '<code>' + LAB.esc(anul.join(', ')) + '</code>' : 'nenhum') + '.', v: CC.lado(prods(null), tab(vazio)) }], rod = 0;
+  R.log.forEach(function (x, i) {
+    var nv = '<code>' + LAB.esc(x.nov.join(', ')) + '</code>', pre = x.rod > rod && x.rod > 0 ? '<strong>Rodada ' + x.rod + '.</strong> ' : ''; rod = Math.max(rod, x.rod);
+    var p = null; if (!eh && x.regra === 3 && !R.perg) { R.perg = 1; p = { q: 'A seguir: em <code>' + LAB.esc(CC.txtP(x.p)) + '</code>, <code>' + LAB.esc(x.a) + '</code> pode ser o fim de <code>' + LAB.esc(x.p.a) + '</code>. O que entra em FOLLOW(' + LAB.esc(x.a) + ')?', ops: ['FIRST(' + x.p.a + ')', 'FOLLOW(' + x.p.a + ')', 'ε'], c: 1, e: 'O que vem depois do todo vem depois da sua última parte.' }; }
+    Q.push({ t: pre + nome + '(' + LAB.esc(x.a) + ') ganha ' + nv + ': ' + LAB.esc(x.por) + (x.regra ? ' <em>(regra ' + x.regra + ')</em>' : '') + '.', v: CC.lado(prods(x.p), tab(x[k], x.a)), pa: p });
+  });
+  var u = R.log.length ? R.log[R.log.length - 1][k] : vazio;
+  Q.push({ t: '<strong>Mais uma rodada inteira e nada mudou: ponto fixo.</strong> Estes são os conjuntos finais.', v: CC.lado(prods(null), tab(u)) });
+  return Q;
+} });
+})();
+</script>
+</body>
+</html>

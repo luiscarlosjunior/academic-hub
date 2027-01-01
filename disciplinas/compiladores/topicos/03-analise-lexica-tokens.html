@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Análise léxica: de caracteres a tokens · Compiladores · AcademicHub</title>
+<meta name="description" content="Análise léxica: diferença entre token, lexema e padrão, regra do maior casamento, prioridade, buffers de entrada, erros léxicos e como escrever um analisador léxico à mão.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/03-analise-lexica-tokens">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-scissors text-fuchsia-400 mr-2"></i>Separar as palavras parece fácil</h2>
+<div class="ah-prose">
+<p>A análise léxica transforma uma fila de caracteres em uma fila de <strong>tokens</strong>. É a fase mais simples do compilador, e também a mais executada: ela toca em <strong>todo</strong> caractere do programa. As outras fases tocam em tokens, que são muito menos.</p>
+<p>O trabalho parece trivial até você olhar com atenção. Em <code>a+++b</code>, são quais palavras? Em <code>ifx = 3</code>, o <code>if</code> é a palavra reservada? Em <code>1..10</code>, o ponto pertence ao número? Duas regras curtas resolvem tudo isso, e este tópico é sobre elas.</p>
+</div>
+</section>
+
+<section id="tres-palavras" data-toc="Token, lexema e padrão" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-tags text-sky-400 mr-2"></i>Três palavras que os alunos confundem</h2>
+<div class="ah-prose">
+<ul><li><strong>Lexema</strong>: o pedaço de texto que está no programa. <code>contador</code>, <code>3.14</code>, <code>&lt;=</code>.</li><li><strong>Token</strong>: a categoria a que ele pertence, com um atributo quando é preciso. <code>(id, contador)</code>, <code>(num, 3.14)</code>, <code>(rel, &lt;=)</code>.</li><li><strong>Padrão</strong>: a regra que descreve todos os lexemas de um token. "Uma letra seguida de letras ou dígitos."</li></ul>
+</div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> <em>Cachorro</em>, <em>gato</em> e <em>casa</em> são lexemas. "Substantivo" é o token. A definição de substantivo é o padrão. A análise sintática só quer saber que ali há um substantivo; <strong>qual</strong> deles interessa às fases seguintes.</div></div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Token</th><th>Padrão</th><th>Exemplos de lexemas</th></tr></thead><tbody><tr><td><code>if</code></td><td>os caracteres i, f</td><td><code>if</code></td></tr><tr><td><code>id</code></td><td>letra seguida de letras, dígitos ou <code>_</code></td><td><code>x</code>, <code>soma_1</code>, <code>ifx</code></td></tr><tr><td><code>num</code></td><td>dígitos, com parte decimal opcional</td><td><code>0</code>, <code>42</code>, <code>3.14</code></td></tr><tr><td><code>rel</code></td><td>um dos operadores relacionais</td><td><code>&lt;</code>, <code>&lt;=</code>, <code>==</code></td></tr><tr><td><code>esp</code></td><td>espaços, tabulações, quebras de linha</td><td>descartado</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>O atributo evita que a informação se perca. Para o analisador sintático, <code>x</code> e <code>soma</code> são a mesma coisa (<code>id</code>). O gerador de código precisa saber qual é qual.</p>
+</div>
+</section>
+
+<section id="regras" data-toc="As duas regras" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-gavel text-emerald-400 mr-2"></i>As duas regras que resolvem toda ambiguidade</h2>
+<div class="ah-prose">
+<h3>Regra 1: maior casamento</h3>
+<p>Entre os lexemas possíveis a partir de um ponto, vale o <strong>mais longo</strong>. Por isso <code>&lt;=</code> é um operador, e não <code>&lt;</code> seguido de <code>=</code>. E <code>ifx</code> é um identificador, porque três letras ganham de duas.</p>
+<h3>Regra 2: prioridade</h3>
+<p>Se dois padrões casam <strong>o mesmo</strong> comprimento, vale o que foi escrito <strong>primeiro</strong>. <code>if</code> casa com o padrão de <code>if</code> e com o de <code>id</code>, ambos com 2 letras. Como a palavra reservada vem antes na lista, ela ganha.</p>
+</div>
+<div class="ah-callout ah-callout-ok my-4"><i class="fa-solid fa-circle-check mt-1" aria-hidden="true"></i><div><strong>Guarde isto.</strong> Primeiro o comprimento, depois a ordem. A prioridade só desempata.</div></div>
+<div class="ah-prose">
+<p>Aplicando a <code>a+++b</code> em C: a partir do primeiro <code>+</code>, os lexemas possíveis são <code>+</code> e <code>++</code>. O maior é <code>++</code>. Depois sobra <code>+</code>. O resultado é <code>a ++ + b</code>, mesmo que você quisesse <code>a + ++b</code>. Com <code>a+++++b</code>, o resultado é <code>a ++ ++ + b</code>, um erro, embora <code>a++ + ++b</code> fosse válido. O léxico não olha para a frente em busca de sentido: ele só corta.</p>
+</div>
+<div id="lab-varre" class="my-4"></div>
+</section>
+
+<section id="retorno" data-toc="Por que é preciso voltar atrás" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-rotate-left text-amber-400 mr-2"></i>Andar demais e voltar</h2>
+<div class="ah-prose">
+<p>Para achar o <strong>maior</strong> casamento, o analisador precisa continuar lendo depois de já ter um lexema válido. Ele só descobre que o lexema acabou quando um caractere não serve. Esse caractere é <strong>devolvido</strong> à entrada.</p>
+<p>O algoritmo guarda o último ponto em que tudo estava certo:</p>
+</div>
+<pre class="ah-code my-4"><code>enquanto houver entrada:
+    estado = inicial;  ultimo = nenhum;  j = i
+    enquanto existir transição de estado com texto[j]:
+        estado = transição;  j = j + 1
+        se estado é final:  ultimo = (j, tipo do estado)
+    se ultimo é nenhum:  erro léxico em texto[i];  i = i + 1
+    senão:  emite o token texto[i..ultimo];  i = ultimo        ← volta até aqui</code></pre>
+<div class="ah-prose">
+<p>Em geral o retorno é de um caractere. Às vezes é maior: em <code>1..10</code> (uma faixa em Pascal), ao ler <code>1.</code> o analisador espera um dígito para formar um real. Vem outro ponto. Ele precisa devolver <strong>dois</strong> pontos e emitir só o <code>1</code>.</p>
+<h3>Por que existe um <em>buffer</em> duplo</h3>
+<p>Ler o disco de um em um caractere seria lentíssimo. O analisador lê blocos de, por exemplo, 4096 <em>bytes</em>. Como um lexema pode começar no fim de um bloco e terminar no início do próximo, usam-se <strong>dois</strong> blocos alternados. Um caractere especial no fim de cada bloco, a <strong>sentinela</strong>, evita testar "acabou o bloco?" a cada passo: o teste só acontece quando a sentinela aparece.</p>
+</div>
+</section>
+
+<section id="a-mao" data-toc="Escrevendo à mão" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-keyboard text-violet-400 mr-2"></i>Um analisador léxico escrito à mão</h2>
+<div class="ah-prose">
+<p>Muitos compiladores de produção, como o GCC e o Clang, têm o léxico escrito à mão. A estrutura é sempre a mesma: olhe o primeiro caractere, decida a família e consuma enquanto servir.</p>
+</div>
+<pre class="ah-code my-4"><code>RESERVADAS = {'if', 'else', 'while', 'int', 'return'}
+
+def lexico(s):
+    i, linha = 0, 1
+    while i &lt; len(s):
+        c = s[i]
+        if c == '\n': linha += 1; i += 1
+        elif c.isspace(): i += 1
+        elif c.isalpha() or c == '_':
+            j = i
+            while j &lt; len(s) and (s[j].isalnum() or s[j] == '_'): j += 1
+            nome = s[i:j]
+            yield (nome if nome in RESERVADAS else 'id', nome, linha)
+            i = j
+        elif c.isdigit():
+            j = i
+            while j &lt; len(s) and s[j].isdigit(): j += 1
+            if j + 1 &lt; len(s) and s[j] == '.' and s[j+1].isdigit():   # só é real se houver dígito depois
+                j += 1
+                while j &lt; len(s) and s[j].isdigit(): j += 1
+            yield ('num', s[i:j], linha)
+            i = j
+        elif s[i:i+2] in ('&lt;=', '&gt;=', '==', '!='):                    # os de dois caracteres primeiro
+            yield (s[i:i+2], s[i:i+2], linha); i += 2
+        elif c in '+-*/&lt;&gt;=(){};':
+            yield (c, c, linha); i += 1
+        else:
+            print(f'linha {linha}: caractere inesperado {c!r}'); i += 1</code></pre>
+<div class="ah-prose">
+<p>Observe os dois truques. As palavras reservadas <strong>não</strong> têm código próprio: o analisador lê um nome e consulta uma tabela. E os operadores de dois caracteres são testados antes dos de um, que é o maior casamento feito na mão.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Trocar a ordem dos dois últimos testes é o erro mais comum. <code>&lt;=</code> viraria <code>&lt;</code> e <code>=</code>, e a mensagem de erro apareceria na análise sintática, longe da causa.</div></div>
+</section>
+
+<section id="erros" data-toc="Erros léxicos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-bug text-rose-400 mr-2"></i>Erros léxicos são poucos</h2>
+<div class="ah-prose">
+<p>O analisador léxico enxerga muito pouco. Em <code>fi (a == b)</code>, ele não pode dizer que <code>fi</code> é um <code>if</code> mal digitado: <code>fi</code> é um identificador perfeito, talvez uma função. Quem percebe o problema é a fase seguinte.</p>
+<p>Sobram poucos casos: um caractere que não pertence à linguagem, uma cadeia de texto sem aspas de fechamento, um comentário que nunca termina. A recuperação mais simples é descartar o caractere, avisar e continuar. Assim o aluno vê todos os erros de uma vez, e não um por compilação.</p>
+</div>
+<div id="lab-regras" class="my-4"></div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Quantos tokens há em <code>while (x1 &lt;= 10) x1 = x1 + 1;</code>? Classifique-os.</summary><div><div class="ah-prose">
+<p>São 12: <code>while</code>, <code>(</code>, <code>id(x1)</code>, <code>&lt;=</code>, <code>num(10)</code>, <code>)</code>, <code>id(x1)</code>, <code>=</code>, <code>id(x1)</code>, <code>+</code>, <code>num(1)</code>, <code>;</code>. Os espaços são descartados.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Com os padrões <code>a</code>, <code>ab</code> e <code>abab</code> e a entrada <code>ababa</code>, quais tokens saem? E se a entrada for <code>abaab</code>?</summary><div><div class="ah-prose">
+<p>Em <code>ababa</code>: o maior casamento no início é <code>abab</code>. Sobra <code>a</code>. Tokens: <code>abab</code>, <code>a</code>.</p>
+<p>Em <code>abaab</code>: lê-se <code>ab</code>, que é final; lê-se <code>aba</code>, que é começo de <code>abab</code>; o próximo é <code>a</code>, que não serve. O analisador volta ao último ponto final e emite <code>ab</code>. Depois, <code>a</code> (lê <code>a</code>, vem <code>a</code>, não serve) e por fim <code>ab</code>. Tokens: <code>ab</code>, <code>a</code>, <code>ab</code>.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Por que os comentários <code>/* ... */</code> são tratados no léxico, e não na gramática?</summary><div><div class="ah-prose">
+<p>Porque podem aparecer entre <strong>quaisquer</strong> dois tokens. Na gramática, cada regra precisaria de um "comentário opcional" entre cada par de símbolos. No léxico, são descartados uma só vez, como espaços.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório de regras, inverta a ordem das linhas <code>IF</code> e <code>ID</code> e analise <code>if x</code>. Explique o resultado com a regra 2.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Acrescente ao código em Python as cadeias de texto entre aspas, com <code>\"</code> dentro. O que fazer quando a linha termina sem fechar?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Escreva padrões para números em notação científica, como <code>6.02e23</code> e <code>1e-9</code>. Teste no laboratório com a entrada <code>1e</code> e explique o que saiu.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Em Python, a indentação é um token. Pesquise <code>INDENT</code> e <code>DEDENT</code> e descreva como o léxico usa uma pilha para gerá-los.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Capítulo 3, seções 3.1 a 3.4.</li>
+<li class="text-slate-300 leading-relaxed">NYSTROM, Robert. <em>Crafting Interpreters</em>. 2021. Capítulo 4. <a class="ah-cita" href="https://craftinginterpreters.com/scanning.html" target="_blank" rel="noopener">Leitura livre</a>.</li>
+<li class="text-slate-300 leading-relaxed">PYTHON SOFTWARE FOUNDATION. <em>Lexical analysis</em>. A especificação léxica de uma linguagem real. <a class="ah-cita" href="https://docs.python.org/3/reference/lexical_analysis.html" target="_blank" rel="noopener">Leitura livre</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Com a palavra reservada if e o padrão de identificadores, o que é ifx?</p>
+<button class="ah-quiz-opt">A palavra if seguida do identificador x</button>
+<button class="ah-quiz-opt">Um identificador, porque o maior casamento tem três letras</button>
+<button class="ah-quiz-opt">Um erro léxico</button>
+<button class="ah-quiz-opt">Depende da ordem dos padrões</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O comprimento decide primeiro. A ordem só desempata casamentos do mesmo tamanho.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Por que o analisador às vezes devolve caracteres à entrada?</p>
+<button class="ah-quiz-opt">Porque o buffer é pequeno</button>
+<button class="ah-quiz-opt">Porque a gramática é ambígua</button>
+<button class="ah-quiz-opt">Porque só descobre onde o lexema termina depois de ler além dele</button>
+<button class="ah-quiz-opt">Porque os espaços precisam ser preservados</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Ele anda até travar e volta ao último ponto em que havia um lexema válido.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">fi (a == b) tem um erro de digitação. Quem o acusa?</p>
+<button class="ah-quiz-opt">O analisador léxico</button>
+<button class="ah-quiz-opt">Uma fase posterior, porque fi é um identificador válido</button>
+<button class="ah-quiz-opt">O pré-processador</button>
+<button class="ah-quiz-opt">Ninguém</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Para o léxico, fi é um nome como outro qualquer. O problema só aparece quando se olha a estrutura ou o significado.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+var REG = [['IF', 'if'], ['ID', '[a-z][a-z0-9]*'], ['REAL', '[0-9]+\\.[0-9]+'], ['INT', '[0-9]+'], ['REL', '<|<=|>|>=|=='], ['ATR', '='], ['OP', '[-+*/]|\\+\\+'], ['PONTO', '\\.'], ['ESP', ' +']];
+var D = CC.subconjuntos(CC.une(REG));
+CC.roteiro('lab-varre', { controles: [{ id: 'e', r: 'Texto a analisar', texto: true, v: 'ifx<=1..a+++b' }], quadros: function (v) {
+  var t = v.e; if (!t) throw new Error('Digite um texto.'); if (t.length > 40) throw new Error('Use até 40 caracteres.');
+  var R = CC.varre(D, t), ts = [], Q = [];
+  var fita = function (p, j) { return { rot: 'Entrada', caixas: t.split('').map(function (c, i) { return [c === ' ' ? '␣' : c, i < p.i ? 'off' : i < (p.fim > 0 ? p.fim : p.i) ? 'ok' : i < j ? 'warn' : i === j ? 'on' : '']; }) }; };
+  R.passos.forEach(function (p) {
+    var tx, pe, lido = LAB.esc(t.slice(p.i, p.j));
+    if (p.ev === 'inicio') tx = 'Começa um lexema novo na posição ' + (p.i + 1) + '.';
+    else if (p.ev === 'anda') tx = 'Lido: <code>' + lido + '</code>. ' + (p.fim === p.j ? 'É um lexema válido de tipo <strong>' + p.tipo + '</strong>. Guarda este ponto e tenta ir mais longe.' : 'Ainda não é um lexema completo' + (p.fim > 0 ? ', mas há um ponto guardado em <code>' + LAB.esc(t.slice(p.i, p.fim)) + '</code>.' : '.'));
+    else if (p.ev === 'erro') { ts.push(['ERRO ' + t[p.i], 'bad']); tx = 'Nenhum padrão começa por aqui. Descarta <code>' + LAB.esc(t[p.i]) + '</code>, avisa e continua.'; }
+    else { if (p.tipo !== 'ESP') ts.push([p.tipo + ' ' + p.v, 'ok']); tx = 'Não há como continuar' + (p.volta ? '. <strong>Volta ' + p.volta + ' caractere' + (p.volta > 1 ? 's' : '') + '</strong> até o último ponto guardado' : '') + '. ' + (p.tipo === 'ESP' ? 'Espaço: descarta.' : 'Emite <strong>' + p.tipo + '</strong> com lexema <code>' + LAB.esc(p.v) + '</code>.'); }
+    Q.push({ t: tx, v: [fita(p, p.ev === 'token' ? p.fim : p.j), { rot: 'Tokens emitidos', caixas: ts.length ? ts.slice() : [['nenhum', 'off']] }, LAB.nota('Verde: lexema garantido. Amarelo: lido além dele, pode ser devolvido. Destacado: próximo caractere.')] });
+  });
+  return Q;
+} });
+CC.sim('lab-regras', { controles: [
+  { id: 'r', r: 'Padrões, um por linha: NOME expressão (a ordem é a prioridade)', area: 7, v: 'IF if\nID [a-z][a-z0-9]*\nNUM [0-9]+(\\.[0-9]+)?\nREL <|<=|==\nATR =\nESP [ ]+' },
+  { id: 'e', r: 'Texto', texto: true, v: 'if ifa <= 3.14 x = 2' }
+], saida: function (v) {
+  var rs = v.r.split('\n').map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) { var k = l.indexOf(' '); if (k < 1) throw new Error('Cada linha precisa de NOME e expressão: “' + l + '”.'); return [l.slice(0, k), l.slice(k + 1).trim()]; });
+  if (!rs.length) throw new Error('Escreva pelo menos um padrão.');
+  var d = CC.subconjuntos(CC.une(rs)), R = CC.varre(d, v.e.slice(0, 200));
+  var vazio = d.estados[0].final; 
+  return [vazio ? LAB.nota('O padrão <code>' + LAB.esc(vazio) + '</code> aceita a cadeia vazia. Um analisador real ficaria parado no lugar.', 'warn') : '', { rot: R.toks.length + ' tokens', tab: { c: ['token', 'lexema', 'posição'], l: R.toks.map(function (t) { return [t.t, t.v.replace(/ /g, '␣'), t.i + 1]; }), off: R.toks.map(function (t, i) { return t.t === 'ERRO' ? i : -1; }).filter(function (i) { return i >= 0; }) } }, LAB.cartoes([['padrões', rs.length], ['estados do autômato gerado', d.estados.length]]), LAB.nota('As expressões foram reunidas em um só autômato, como fazem o Lex e o Flex. O tópico 4 mostra a construção.')];
+} });
+})();
+</script>
+</body>
+</html>

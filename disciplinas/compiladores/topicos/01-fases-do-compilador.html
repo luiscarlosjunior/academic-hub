@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>O que um compilador faz: as fases · Compiladores · AcademicHub</title>
+<meta name="description" content="O que é um compilador e quais são as suas fases: análise léxica, sintática e semântica, código intermediário, otimização e geração de código, com um exemplo que atravessa todas elas.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/01-fases-do-compilador">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-dragon text-fuchsia-400 mr-2"></i>Um tradutor que entende o que lê</h2>
+<div class="ah-prose">
+<p>Um <strong>compilador</strong> lê um programa escrito em uma linguagem (a <em>fonte</em>) e escreve um programa equivalente em outra (o <em>alvo</em>). "Equivalente" é a palavra que dá trabalho: o programa traduzido precisa fazer exatamente a mesma coisa, para qualquer entrada.</p>
+<p>O computador não executa <code>total = preco + taxa * 60</code>. Ele executa instruções como "carregue este endereço no registrador 1" e "multiplique". Entre a frase e as instruções há um abismo, e ninguém o atravessa em um salto só. O compilador desce uma escada, e cada degrau é uma <strong>fase</strong> com uma tarefa pequena.</p>
+</div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> Pense em traduzir uma carta. Primeiro você separa as palavras. Depois vê como elas formam frases. Depois confere se as frases fazem sentido. Só então escreve no outro idioma, e por fim revisa para ficar mais curto. São as fases de um compilador, na mesma ordem.</div></div>
+<div class="ah-prose">
+<h3>Por que estudar isso</h3>
+<p>Poucos alunos vão escrever um compilador de C++. Quase todos vão escrever um leitor de arquivo de configuração, um validador de fórmulas, um filtro de busca ou uma pequena linguagem de regras. São compiladores pequenos. E quem entende as fases passa a ler mensagens de erro de outro jeito: sabe <strong>quem</strong> está reclamando e por quê.</p>
+</div>
+</section>
+
+<section id="fases" data-toc="As fases, uma a uma" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-stairs text-sky-400 mr-2"></i>As seis fases e o que cada uma entrega</h2>
+<div class="ah-prose">
+<p>Cada fase recebe a saída da anterior e entrega uma representação mais próxima da máquina.</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Fase</th><th>Pergunta que responde</th><th>Recebe</th><th>Entrega</th></tr></thead><tbody><tr><td>Léxica</td><td>Quais são as palavras?</td><td>caracteres</td><td><em>tokens</em></td></tr><tr><td>Sintática</td><td>Como as palavras se agrupam?</td><td><em>tokens</em></td><td>árvore</td></tr><tr><td>Semântica</td><td>Isso faz sentido?</td><td>árvore</td><td>árvore com tipos</td></tr><tr><td>Código intermediário</td><td>Quais são os passos?</td><td>árvore com tipos</td><td>instruções simples</td></tr><tr><td>Otimização</td><td>Dá para fazer menos?</td><td>instruções simples</td><td>instruções melhores</td></tr><tr><td>Geração de código</td><td>Como a máquina faz isso?</td><td>instruções simples</td><td>código de máquina</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>Duas peças acompanham todas as fases. A <strong>tabela de símbolos</strong> guarda o que se sabe de cada nome: tipo, escopo, endereço. O <strong>tratador de erros</strong> recebe as queixas, com a linha, e permite que a análise continue.</p>
+<h3>Quem acusa cada erro</h3>
+<p>Saber em que fase um erro aparece é a melhor forma de fixar o papel de cada uma.</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Código</th><th>Fase que acusa</th><th>Motivo</th></tr></thead><tbody><tr><td><code>int a = 3 @ 4;</code></td><td>léxica</td><td><code>@</code> não forma nenhuma palavra da linguagem</td></tr><tr><td><code>int a = (3 + ;</code></td><td>sintática</td><td>as palavras existem, mas a frase está incompleta</td></tr><tr><td><code>int a = "oi" * 2;</code></td><td>semântica</td><td>a frase está bem formada e não tem sentido</td></tr><tr><td><code>while (true) {}</code></td><td>nenhuma</td><td>é válido; decidir se um programa termina é impossível em geral</td></tr><tr><td><code>x / y</code>, com <code>y</code> igual a 0</td><td>nenhuma</td><td>só se descobre ao executar</td></tr></tbody></table></div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Um programa que compila não está correto. O compilador verifica a <strong>forma</strong> e uma parte do sentido. A lógica continua sendo responsabilidade sua.</div></div>
+</section>
+
+<section id="animacao" data-toc="Animação: uma linha em todas as fases" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-film text-emerald-400 mr-2"></i>A viagem de uma linha</h2>
+<div class="ah-prose">
+<p>Acompanhe <code>total = preco + taxa * 60</code>, em que <code>preco</code> e <code>taxa</code> são <code>float</code>. Tente prever o que cada fase vai entregar antes de avançar.</p>
+</div>
+<div id="lab-viagem" class="my-4"></div>
+<div class="ah-prose">
+<p>Repare em dois detalhes. Primeiro, a multiplicação ficou <strong>abaixo</strong> da soma na árvore: quem está mais fundo é calculado antes. Segundo, o <code>60</code> é inteiro e as variáveis são reais; foi a fase semântica que percebeu isso e inseriu a conversão. As fases seguintes só obedeceram.</p>
+</div>
+</section>
+
+<section id="front-back" data-toc="Front-end e back-end" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-arrows-left-right-to-line text-amber-400 mr-2"></i>A cintura do compilador: front-end e back-end</h2>
+<div class="ah-prose">
+<p>As fases se dividem em dois blocos. O <strong>front-end</strong> (léxica, sintática, semântica e código intermediário) depende da linguagem fonte. O <strong>back-end</strong> (geração e otimizações de máquina) depende do processador. Entre os dois passa o <strong>código intermediário</strong>, que não depende de nenhum.</p>
+<p>Essa cintura fina é uma decisão de engenharia que economiza muito trabalho. Para 4 linguagens e 5 processadores, sem representação comum, seriam 4 × 5 = 20 compiladores. Com ela, são 4 front-ends e 5 back-ends: 9 peças.</p>
+</div>
+<pre class="ah-code my-4"><code>  C ────┐                          ┌──── x86-64
+  C++ ──┤                          ├──── ARM
+  Rust ─┼──► código intermediário ─┼──── RISC-V
+  Swift ┘      (LLVM IR)           └──── WebAssembly</code></pre>
+<div class="ah-prose">
+<p>O projeto LLVM é exatamente isso. Quem cria uma linguagem nova escreve só o front-end e herda décadas de otimização e todos os processadores.</p>
+</div>
+<div class="ah-callout ah-callout-ok my-4"><i class="fa-solid fa-circle-check mt-1" aria-hidden="true"></i><div><strong>Guarde isto.</strong> Front-end <strong>entende</strong> o programa; back-end <strong>realiza</strong> o programa. Quase toda a disciplina até o tópico 16 é front-end; do 17 em diante, back-end.</div></div>
+</section>
+
+<section id="variantes" data-toc="Compilador, interpretador e JIT" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-code-compare text-violet-400 mr-2"></i>Compilador, interpretador, JIT: o que muda é quando</h2>
+<div class="ah-prose">
+<p>Um <strong>compilador</strong> traduz tudo antes de executar. Um <strong>interpretador</strong> lê o programa e executa as ações na hora. Na prática, quase tudo é mistura.</p>
+<ul><li><strong>C, Rust, Go</strong>: compilam para código de máquina antes. Executam rápido e detectam muitos erros cedo.</li><li><strong>Java, C#</strong>: compilam para <em>bytecode</em>, um código de máquina de um computador imaginário. Uma máquina virtual o interpreta.</li><li><strong>JIT</strong> (<em>just in time</em>): a máquina virtual mede quais trechos rodam muito e compila só esses, durante a execução. É o que fazem a JVM e os motores de JavaScript.</li><li><strong>Python</strong>: o CPython compila para <em>bytecode</em> e o interpreta. O arquivo <code>.pyc</code> é a saída desse compilador.</li></ul>
+<p>Há vizinhos do compilador na linha de produção. Em C, o <strong>pré-processador</strong> expande os <code>#include</code> e os <code>#define</code> antes; o <strong>montador</strong> (<em>assembler</em>) transforma o código simbólico em binário; o <strong>ligador</strong> (<em>linker</em>) junta os arquivos e as bibliotecas. Um erro como <em>undefined reference</em> vem do ligador, e não do compilador: o nome foi declarado, mas ninguém entregou o corpo.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> "Linguagem compilada" e "linguagem interpretada" são propriedades da <strong>implementação</strong>, e não da linguagem. Existe interpretador de C e existe compilador de Python.</div></div>
+</section>
+
+<section id="laboratorio" data-toc="Laboratório: compile seu programa" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-rose-400 mr-2"></i>Laboratório: veja o seu programa em cada fase</h2>
+<div class="ah-prose">
+<p>Este laboratório tem um compilador de verdade para uma linguagem pequena, a <strong>Mini</strong>, que acompanha a disciplina inteira. Ela tem <code>int</code>, <code>float</code>, <code>bool</code>, <code>if</code>, <code>while</code>, funções e <code>print</code>. Edite o programa e mude a fase exibida.</p>
+</div>
+<div id="lab-mini" class="my-4"></div>
+<div class="ah-prose">
+<p>Experimente provocar um erro em cada fase: escreva <code>@</code>, apague um <code>;</code>, use uma variável que não existe. Observe que, quando uma fase falha, as seguintes nem começam.</p>
+</div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Em que fase cada erro é descoberto? (a) <code>int 2x = 3;</code> (b) <code>x = y + ;</code> (c) <code>return</code> em uma função <code>float</code> devolvendo um <code>bool</code> (d) acessar a posição 10 de um vetor de 5, com índice lido do teclado.</summary><div><div class="ah-prose">
+<p>(a) Depende do analisador. Em geral a léxica separa <code>2</code> e <code>x</code> como número e nome, e quem reclama é a <strong>sintática</strong>, que esperava um nome. Em C, <code>2x</code> é um "número mal formado" e a própria <strong>léxica</strong> acusa.</p>
+<p>(b) <strong>Sintática</strong>: depois do <code>+</code> falta um operando.</p>
+<p>(c) <strong>Semântica</strong>: a frase está certa e o tipo não combina.</p>
+<p>(d) <strong>Nenhuma</strong>: o índice só existe durante a execução. Java insere uma verificação no código gerado; C não insere, e o acesso errado passa em silêncio.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Uma equipe mantém compiladores de 6 linguagens para 4 processadores. Quantas peças existem com e sem código intermediário comum? E quanto custa acrescentar um processador em cada caso?</summary><div><div class="ah-prose">
+<p>Sem representação comum: 6 × 4 = 24 compiladores. Com ela: 6 + 4 = 10 peças.</p>
+<p>Acrescentar um processador custa 6 compiladores novos no primeiro caso e <strong>um</strong> back-end no segundo.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Desenhe a árvore de <code>a = b * c + d * 2</code> e diga em que ordem as operações são feitas.</summary><div><div class="ah-prose">
+<p>A raiz é <code>=</code>. À direita dela fica <code>+</code>, com dois filhos: <code>b * c</code> e <code>d * 2</code>.</p>
+</div>
+<pre class="ah-code my-4"><code>      =
+    /   \
+   a     +
+       /   \
+      *     *
+     / \   / \
+    b   c d   2</code></pre>
+<div class="ah-prose">
+<p>Cada nó espera os filhos. Uma ordem possível é <code>b*c</code>, <code>d*2</code>, a soma e a atribuição. As duas multiplicações não dependem uma da outra, e o compilador pode trocá-las ou fazê-las ao mesmo tempo.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório, escreva um programa Mini com um erro léxico, um sintático e um semântico ao mesmo tempo. Quais aparecem na primeira compilação? Por que os outros só aparecem depois?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Se você tem o GCC, rode <code>gcc -E</code>, <code>gcc -S</code>, <code>gcc -c</code> e <code>gcc</code> no mesmo arquivo. Anote o que cada parada produz e relacione com as fases.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Rode <code>python -m dis arquivo.py</code> em um programa de três linhas. Encontre a instrução que corresponde a cada operador.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Escolha uma ferramenta que você usa (um formatador de código, um conversor de Markdown, um motor de planilha) e diga quais fases ela tem e quais ela dispensa.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V.; LAM, Monica S.; SETHI, Ravi; ULLMAN, Jeffrey D. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Capítulo 1, seções 1.1 a 1.5.</li>
+<li class="text-slate-300 leading-relaxed">COOPER, Keith D.; TORCZON, Linda. <em>Engineering a Compiler</em>. 3. ed. Morgan Kaufmann, 2022. Capítulo 1.</li>
+<li class="text-slate-300 leading-relaxed">NYSTROM, Robert. <em>Crafting Interpreters</em>. 2021. Capítulo 2: um mapa do território, com ilustrações. <a class="ah-cita" href="https://craftinginterpreters.com/a-map-of-the-territory.html" target="_blank" rel="noopener">Leitura livre</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Por que usar um código intermediário comum entre front-end e back-end?</p>
+<button class="ah-quiz-opt">Porque ele executa mais rápido que o código de máquina</button>
+<button class="ah-quiz-opt">Porque cada linguagem e cada processador passam a precisar de uma só peça</button>
+<button class="ah-quiz-opt">Porque a análise sintática exige</button>
+<button class="ah-quiz-opt">Porque ele dispensa a tabela de símbolos</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Com m linguagens e n processadores, m × n compiladores viram m + n peças.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">O compilador aceita o programa, mas o ligador diz "undefined reference to f". O que aconteceu?</p>
+<button class="ah-quiz-opt">Há um erro de sintaxe em f</button>
+<button class="ah-quiz-opt">A função f tem tipos incompatíveis</button>
+<button class="ah-quiz-opt">f foi declarada, mas nenhum arquivo entregue contém o corpo dela</button>
+<button class="ah-quiz-opt">O analisador léxico não reconheceu f</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O compilador confia na declaração. Quem procura o corpo nos arquivos e bibliotecas é o ligador.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Na árvore de preco + taxa * 60, a multiplicação está abaixo da soma. O que isso significa?</p>
+<button class="ah-quiz-opt">Que ela aparece depois no texto</button>
+<button class="ah-quiz-opt">Que ela é calculada antes, porque a soma espera os filhos</button>
+<button class="ah-quiz-opt">Que ela tem menor precedência</button>
+<button class="ah-quiz-opt">Que o compilador a considera menos importante</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Cada nó precisa do resultado dos filhos. Mais fundo na árvore significa calculado antes, ou seja, maior precedência.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+var cxs = function (a, r) { return { caixas: a, rot: r }; };
+var arv = { r: '=', f: [{ r: 'total', f: [] }, { r: '+', f: [{ r: 'preco', f: [] }, { r: '*', f: [{ r: 'taxa', f: [] }, { r: '60', f: [] }] }] }] };
+var arvT = { r: '=', s: 'float', f: [{ r: 'total', s: 'float', f: [] }, { r: '+', s: 'float', f: [{ r: 'preco', s: 'float', f: [] }, { r: '*', s: 'float', f: [{ r: 'taxa', s: 'float', f: [] }, { r: '(float)', s: 'float', e: 'ok', f: [{ r: '60', s: 'int', f: [] }] }] }] }] };
+var F = ['caracteres', 'léxica', 'sintática', 'semântica', 'intermediário', 'otimização', 'máquina'];
+var q = function (i, t, v, p) { return { t: t, v: [{ fluxo: F, em: i }].concat(v), p: p }; };
+LAB.passos('lab-viagem', [
+  q(0, 'O compilador recebe só uma fila de caracteres. Ele ainda não sabe que <code>preco</code> é uma palavra: vê p, r, e, c, o.', cxs('total = preco + taxa * 60'.split('').map(function (c) { return c === ' ' ? '␣' : c; }), 'Entrada')),
+  q(1, '<strong>Análise léxica.</strong> Os caracteres viram 7 <em>tokens</em>. Espaços somem. Cada nome aponta para uma linha da tabela de símbolos.', [cxs([['id,1', 'info'], ['=', ''], ['id,2', 'info'], ['+', ''], ['id,3', 'info'], ['*', ''], ['num,60', 'warn']], 'Tokens'), { rot: 'Tabela de símbolos', tab: { c: ['nº', 'nome', 'tipo'], l: [[1, 'total', 'float'], [2, 'preco', 'float'], [3, 'taxa', 'float']] } }]),
+  q(2, '<strong>Análise sintática.</strong> Os tokens ganham estrutura. A árvore mostra que a multiplicação é um dos operandos da soma.', [CC.arvore(arv)], { q: 'Qual operação será executada primeiro?', ops: ['a soma, porque vem antes no texto', 'a multiplicação, porque está mais fundo', 'a atribuição, porque é a raiz'], c: 1, e: 'Cada nó precisa do valor dos filhos. A soma só pode acontecer depois que a multiplicação terminar.' }),
+  q(3, '<strong>Análise semântica.</strong> Cada nó ganha um tipo. O 60 é inteiro e vai multiplicar um real: o compilador insere a conversão <code>(float)</code>.', [CC.arvore(arvT)]),
+  q(4, '<strong>Código intermediário.</strong> A árvore vira uma lista de passos. Cada instrução faz uma só operação e guarda o resultado em um nome temporário.', [{ cod: ['t1 = (float) 60', 't2 = taxa * t1', 't3 = preco + t2', 'total = t3'] }], { q: 'Alguma dessas instruções poderia sumir sem mudar o resultado?', ops: ['nenhuma', 'só a última', 'duas: a conversão do 60 e a cópia final'], c: 2, e: 'O 60 já pode ser convertido em 60.0 durante a compilação, e a soma pode ir direto para total.' }),
+  q(5, '<strong>Otimização.</strong> A conversão foi feita em tempo de compilação, e a cópia desapareceu. De quatro instruções, sobraram duas.', [CC.lado({ rot: 'antes', cod: ['t1 = (float) 60', 't2 = taxa * t1', 't3 = preco + t2', 'total = t3'] }, { rot: 'depois', cod: ['t2 = taxa * 60.0', 'total = preco + t2'] })]),
+  q(6, '<strong>Geração de código.</strong> Os nomes ganham registradores. O valor é lido da memória, calculado e gravado de volta. É isto que o processador executa.', [{ cod: ['LDF  R2, taxa', 'MULF R2, R2, #60.0', 'LDF  R1, preco', 'ADDF R1, R1, R2', 'STF  total, R1'] }])
+]);
+CC.sim('lab-mini', { controles: [
+  { id: 's', r: 'Programa em Mini', area: 9, v: 'int n = 5;\nint fat = 1;\nwhile (n > 1) {\n  fat = fat * n;\n  n = n - 1;\n}\nprint(fat);' },
+  { id: 'f', r: 'Fase exibida', ops: [['lex', '1. Léxica: tokens'], ['sin', '2. Sintática: árvore'], ['sem', '3. Semântica: símbolos e tipos'], ['int', '4. Código intermediário'], ['oti', '5. Código otimizado'], ['maq', '6. Código de máquina'], ['run', '7. Execução']], v: 'lex' }
+], saida: function (v) {
+  var r = CC.compila(v.s, 4), ordem = ['lex', 'sin', 'sem', 'int', 'oti', 'maq', 'run'], i = ordem.indexOf(v.f);
+  var temErro = r.erros.length, fase = temErro ? { 'léxico': 0, 'sintático': 1, 'semântico': 2 }[r.erros[0].fase] : 9;
+  var er = temErro ? [{ rot: 'Erros encontrados', tab: { c: ['linha', 'fase', 'mensagem'], l: r.erros.map(function (e) { return [e.l, e.fase, e.m]; }) } }] : [];
+  if (i > fase) return er.concat(LAB.nota('A compilação parou antes desta fase. Corrija os erros acima para continuar.', 'bad'));
+  if (v.f === 'lex') return er.concat([{ rot: (r.toks.length - 1) + ' tokens', caixas: r.toks.slice(0, 90).map(function (t) { return [t.v, t.t === 'id' ? 'info' : t.t === 'num' ? 'warn' : /^[a-z]/.test(t.t) ? 'on' : '']; }) }, LAB.nota('Azul: nomes. Amarelo: números. Destacado: palavras reservadas.')]);
+  if (v.f === 'sin') return er.concat([CC.arvore(CC.daProg(r.arv), { dy: 50 })]);
+  if (temErro) return er;
+  if (v.f === 'sem') return [{ rot: 'Nomes declarados', tab: { c: ['nome', 'tipo', 'linha'], l: r.sem.log.filter(function (x) { return x.ev === 'declara'; }).map(function (x) { return [x.n, x.tp, x.l]; }) } }, LAB.nota('Nenhum erro de tipo ou de escopo.', 'ok')];
+  var txt = function (fs) { return fs.map(function (f) { return { rot: f.n + ': ' + f.cod.filter(function (x) { return x.o !== 'rot'; }).length + ' instruções', cod: f.cod.map(function (x) { return (x.o === 'rot' ? '' : '    ') + CC.txtI(x); }) }; }); };
+  if (v.f === 'int') return txt(r.tac);
+  if (v.f === 'oti') return txt(r.ot.funcs);
+  if (v.f === 'maq') return r.maq.map(function (f) { return { rot: f.n + ', com até 4 registradores', cod: f.cod.map(function (x) { return (x.length === 1 && /:$/.test(x[0]) ? '' : '    ') + CC.txtM(x); }) }; });
+  var a = CC.executa(r.tac), b = CC.executa(r.ot.funcs);
+  return [{ rot: 'Saída', cod: b.saida.length ? b.saida : ['(nada foi impresso)'] }, LAB.cartoes([['instruções sem otimizar', a.n], ['instruções otimizado', b.n, 'ok']])];
+} });
+})();
+</script>
+</body>
+</html>

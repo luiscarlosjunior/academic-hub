@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Código de três endereços e DAG · Compiladores · AcademicHub</title>
+<meta name="description" content="Código intermediário de três endereços: geração a partir da árvore, temporários, quádruplas e triplas, endereçamento de vetores e grafo acíclico dirigido para subexpressões comuns.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/15-codigo-tres-enderecos">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-list-ol text-fuchsia-400 mr-2"></i>Entre a árvore e a máquina</h2>
+<div class="ah-prose">
+<p>A árvore é ótima para entender o programa e ruim para executar: máquinas não têm árvores, têm <strong>listas de instruções</strong>. O código de máquina, por outro lado, exige decisões que ainda não queremos tomar, como quais registradores usar.</p>
+<p>O <strong>código de três endereços</strong> fica no meio. Cada instrução faz <strong>uma</strong> operação e cita no máximo três lugares: dois operandos e um resultado.</p>
+</div>
+<pre class="ah-code my-4"><code>total = preco + taxa * 60          t1 = taxa * 60
+                                   t2 = preco + t1
+                                   total = t2</code></pre>
+<div class="ah-prose">
+<p>Os nomes <code>t1</code>, <code>t2</code> são <strong>temporários</strong>: variáveis inventadas pelo compilador. Invente à vontade. Há quantos você quiser, e mais tarde a alocação de registradores (tópico 20) decide onde cada um vai morar.</p>
+</div>
+</section>
+
+<section id="instrucoes" data-toc="As instruções" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-table-list text-sky-400 mr-2"></i>O conjunto de instruções</h2>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Forma</th><th>Significado</th></tr></thead><tbody><tr><td><code>x = y op z</code></td><td>operação com dois operandos</td></tr><tr><td><code>x = op y</code></td><td>menos unário, conversão</td></tr><tr><td><code>x = y</code></td><td>cópia</td></tr><tr><td><code>goto L</code></td><td>salto sem condição</td></tr><tr><td><code>if y rel z goto L</code></td><td>salto se a comparação for verdadeira</td></tr><tr><td><code>L:</code></td><td>rótulo: marca um ponto do código</td></tr><tr><td><code>param x</code>, <code>y = call f, n</code></td><td>passa um argumento; chama f com n argumentos</td></tr><tr><td><code>return x</code></td><td>devolve</td></tr><tr><td><code>x = a[i]</code>, <code>a[i] = x</code></td><td>acesso a vetor, com <em>i</em> em <em>bytes</em></td></tr><tr><td><code>x = &amp;y</code>, <code>x = *y</code></td><td>endereço; conteúdo apontado</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>Com isso se escreve qualquer programa. Não há <code>while</code>, não há expressão aninhada, não há precedência: tudo já foi decidido.</p>
+</div>
+</section>
+
+<section id="gera" data-toc="Da árvore ao código" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-arrows-turn-to-dots text-emerald-400 mr-2"></i>Da árvore ao código, em uma função</h2>
+<div class="ah-prose">
+<p>A geração é um percurso pós-ordem. A função devolve o <strong>nome</strong> de onde o valor ficou:</p>
+</div>
+<pre class="ah-code my-4"><code>def gera(no):
+    if no é folha: return no.nome               # nada a calcular
+    a = gera(no.esq)
+    b = gera(no.dir)
+    t = novo_temporario()
+    emite(f'{t} = {a} {no.op} {b}')
+    return t</code></pre>
+<div class="ah-prose">
+<p>O segredo está em confiar na recursão: quando <code>gera(no.esq)</code> volta, o código da esquerda <strong>já foi emitido</strong> e eu sei onde está o resultado. Falta só a minha operação.</p>
+</div>
+<div id="lab-gera" class="my-4"></div>
+</section>
+
+<section id="formas" data-toc="Como guardar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-table text-amber-400 mr-2"></i>Quádruplas e triplas</h2>
+<div class="ah-prose">
+<p>Como representar a lista em memória?</p>
+<p><strong>Quádruplas</strong>: quatro campos, com o resultado explícito. Para <code>a = b * -c + b * -c</code>:</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th></th><th>op</th><th>arg1</th><th>arg2</th><th>res</th></tr></thead><tbody><tr><td>0</td><td>neg</td><td>c</td><td></td><td>t1</td></tr><tr><td>1</td><td>*</td><td>b</td><td>t1</td><td>t2</td></tr><tr><td>2</td><td>neg</td><td>c</td><td></td><td>t3</td></tr><tr><td>3</td><td>*</td><td>b</td><td>t3</td><td>t4</td></tr><tr><td>4</td><td>+</td><td>t2</td><td>t4</td><td>t5</td></tr><tr><td>5</td><td>=</td><td>t5</td><td></td><td>a</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p><strong>Triplas</strong>: sem o campo do resultado. Quem precisa de um valor cita a <strong>posição</strong> da instrução: <code>(1)</code> no lugar de <code>t2</code>.</p>
+<p>As triplas ocupam menos. Mas se o otimizador muda uma instrução de lugar, as posições mudam, e todas as referências quebram. As quádruplas não têm esse problema. A solução moderna é a <strong>SSA</strong> (tópico 23), em que cada instrução é um objeto e os operandos apontam direto para outras instruções.</p>
+</div>
+</section>
+
+<section id="dag" data-toc="O grafo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-diagram-project text-violet-400 mr-2"></i>O DAG: enxergar a conta repetida</h2>
+<div class="ah-prose">
+<p>No exemplo acima, <code>b * -c</code> foi calculado duas vezes. A árvore tem dois ramos iguais e não percebe. Um <strong>DAG</strong> (grafo acíclico dirigido) é uma árvore em que nós iguais são <strong>compartilhados</strong>.</p>
+<p>A construção é a da árvore, com uma pergunta a mais: antes de criar o nó <code>(op, esq, dir)</code>, veja se <strong>já existe</strong> um igual. Se existe, devolva-o. Uma tabela de espalhamento responde na hora, e o método se chama <strong>numeração de valores</strong>.</p>
+</div>
+<div id="lab-dag" class="my-4"></div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> As atribuições mudam o que um nome significa. Em <code>a = b + c; b = 1; d = b + c</code>, as duas somas têm o mesmo texto e valores diferentes, pois <code>b</code> mudou. No DAG, <code>b</code> passa a apontar para outro nó, e a segunda soma não casa com a primeira. Digite esse trecho no laboratório.</div></div>
+</section>
+
+<section id="vetores" data-toc="Vetores" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-table-cells text-rose-400 mr-2"></i>Onde mora a[i][j]?</h2>
+<div class="ah-prose">
+<p>Um vetor é um bloco contínuo de memória. Se cada elemento ocupa <em>w bytes</em>:</p>
+<p>&gt; endereço de a[i] = base + i × w</p>
+<p>Para uma matriz com <code>n₂</code> colunas, guardada <strong>por linhas</strong> (C, Java, Python com NumPy):</p>
+<p>&gt; endereço de a[i][j] = base + (i × n₂ + j) × w</p>
+<p>Pular <em>i</em> linhas inteiras, depois <em>j</em> elementos. Em Fortran e MATLAB a matriz é guardada <strong>por colunas</strong>, e os papéis se invertem.</p>
+<h3>Exemplo resolvido</h3>
+<p><code>int a[10][20]</code>, com 4 <em>bytes</em> por inteiro. O código de <code>x = a[i][j]</code>:</p>
+</div>
+<pre class="ah-code my-4"><code>t1 = i * 20
+t2 = t1 + j
+t3 = t2 * 4
+x  = a[t3]</code></pre>
+<div class="ah-prose">
+<p>Isso explica dois fatos do dia a dia. Percorrer uma matriz de C na ordem errada é lento, porque cada acesso salta 80 <em>bytes</em> e desperdiça o <em>cache</em>. E a contagem começa em zero porque <code>i</code> é a <strong>distância</strong> até o início: a fórmula fica sem nenhum "menos um".</p>
+</div>
+<div class="ah-callout ah-callout-ok my-4"><i class="fa-solid fa-circle-check mt-1" aria-hidden="true"></i><div><strong>Guarde isto.</strong> O código de três endereços é a fronteira entre front-end e back-end. Daqui em diante, o compilador esquece se o programa era C, Java ou Mini.</div></div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Gere o código de três endereços de <code>x = (a + b) * (c - d) / 2</code>.</summary><div><pre class="ah-code my-4"><code>t1 = a + b
+t2 = c - d
+t3 = t1 * t2
+t4 = t3 / 2
+x = t4</code></pre></div></details>
+<details class="ah-exerc"><summary>2. Monte o DAG do bloco <code>a = b + c; b = a - d; c = b + c; d = a - d</code>. Quais contas são repetidas?</summary><div><div class="ah-prose">
+<p>É o exemplo 8.10 do livro.</p>
+<ul><li><code>a = b₀ + c₀</code>: nó novo N1, com nome <em>a</em>.</li><li><code>b = a - d₀</code>: nó novo N2, com nome <em>b</em>.</li><li><code>c = b + c₀</code>: agora <em>b</em> é N2. N2 + c₀ é <strong>novo</strong>, diferente de N1.</li><li><code>d = a - d₀</code>: N1 - d₀ <strong>já existe</strong>: é N2. O nó ganha também o nome <em>d</em>.</li></ul>
+<p>Só <code>a - d</code> é repetida. <code>b + c</code> aparece duas vezes no texto e <strong>não</strong> é a mesma conta.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. <code>float m[5][8]</code>, com 8 <em>bytes</em> por elemento, começa no endereço 1000. Onde está <code>m[2][3]</code>, por linhas e por colunas?</summary><div><div class="ah-prose">
+<p>Por linhas: 1000 + (2 × 8 + 3) × 8 = 1000 + 152 = <strong>1152</strong>. Por colunas, com 5 linhas: 1000 + (3 × 5 + 2) × 8 = 1000 + 136 = <strong>1136</strong>.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Implemente <code>gera</code> em Python sobre tuplas como <code>('+', 'a', ('*', 'b', 'c'))</code>.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Acrescente ao seu gerador a numeração de valores com um dicionário <code>{(op, a, b): t}</code>. Quantas linhas mudaram? O que falta para ele lidar com atribuições?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Rode <code>clang -S -emit-llvm -O0 arquivo.c</code> e compare com o código de três endereços. Localize o acesso a uma matriz (<code>getelementptr</code>).</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Some uma matriz 4000 × 4000 por linhas e por colunas em C e meça. Explique com a fórmula do endereço.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Seções 6.1, 6.2 e 6.4.</li>
+<li class="text-slate-300 leading-relaxed">LLVM PROJECT. <em>LLVM Language Reference Manual</em>. Um código intermediário de produção. <a class="ah-cita" href="https://llvm.org/docs/LangRef.html" target="_blank" rel="noopener">Leitura livre</a>.</li>
+<li class="text-slate-300 leading-relaxed">COOPER, Keith D.; TORCZON, Linda. <em>Engineering a Compiler</em>. 3. ed. Morgan Kaufmann, 2022. Capítulo 4.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">O que gera(no) devolve?</p>
+<button class="ah-quiz-opt">O valor calculado da expressão</button>
+<button class="ah-quiz-opt">O nome do lugar em que o valor estará quando o código executar</button>
+<button class="ah-quiz-opt">A lista de instruções da árvore</button>
+<button class="ah-quiz-opt">O número de temporários</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O compilador não conhece os valores. Ele sabe onde ficarão, e isso basta para escrever a próxima instrução.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Em a = b + c; b = 1; d = b + c, a segunda soma pode reaproveitar a primeira?</p>
+<button class="ah-quiz-opt">Sim, o texto é igual</button>
+<button class="ah-quiz-opt">Não, b mudou entre as duas</button>
+<button class="ah-quiz-opt">Sim, porque c não mudou</button>
+<button class="ah-quiz-opt">Só se a não for usada</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">No DAG, b passa a apontar para o nó do 1. A nova soma tem filhos diferentes.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Por que triplas dificultam a otimização?</p>
+<button class="ah-quiz-opt">Ocupam mais memória</button>
+<button class="ah-quiz-opt">Não representam desvios</button>
+<button class="ah-quiz-opt">Os operandos citam posições, e mover uma instrução muda as posições</button>
+<button class="ah-quiz-opt">Não têm temporários</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">As quádruplas citam nomes, que não mudam quando a instrução troca de lugar.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+CC.roteiro('lab-gera', { controles: [{ id: 'e', r: 'Atribuição', texto: true, v: 'total = preco + taxa * (60 - desconto)' }, { id: 'f', r: 'Forma', ops: [['tac', 'três endereços'], ['qua', 'quádruplas'], ['tri', 'triplas']], v: 'tac' }], quadros: function (v) {
+  var m = v.e.replace(/;\s*$/, '').match(/^\s*([A-Za-z_]\w*)\s*=([^=].*)$/); if (!m) throw new Error('Escreva uma atribuição, como x = a + b * c');
+  var e = CC.expr(m[2]), C = [], Q = [], n = 0, raiz, pg = 0;
+  var faz = function (x) { if (['num', 'id', 'un', 'bin'].indexOf(x.k) < 0) throw new Error('Use só nomes, números e operadores.'); var o = { r: x.k === 'num' ? String(x.v) : x.k === 'id' ? x.n : x.op, f: x.k === 'bin' ? [faz(x.a), faz(x.b)] : x.k === 'un' ? [faz(x.a)] : [] }; return o; }; raiz = { r: '=', f: [{ r: m[1], f: [] }, faz(e)] };
+  var cop = function (x, at) { return { r: x.r, s: x.lug && x.f.length ? x.lug : '', e: x === at ? 'on' : x.lug ? 'ok' : '', f: x.f.map(function (y) { return cop(y, at); }) }; };
+  var ref = function (a) { var k = a.match(/^t(\d+)$/); return v.f === 'tri' && k ? '(' + (k[1] - 1) + ')' : a; };
+  var lista = function () { if (v.f === 'tac') return { rot: 'Código', cod: C.length ? C.map(function (c) { return c[3] + ' = ' + (c[2] ? c[1] + ' ' + c[0] + ' ' + c[2] : (c[0] === '=' ? '' : c[0] + ' ') + c[1]); }) : ['(vazio)'], em: C.length - 1 }; var t = v.f === 'tri'; return { rot: t ? 'Triplas' : 'Quádruplas', tab: { c: ['', 'op', 'arg1', 'arg2'].concat(t ? [] : ['res']), l: C.map(function (c, i) { return t ? (c[0] === '=' ? [i, '=', c[3], ref(c[1])] : [i, c[0], ref(c[1]), ref(c[2])]) : [i].concat(c); }), on: [C.length - 1] } }; };
+  var q = function (t, no, p) { Q.push({ t: t, p: p, v: [CC.lado(CC.arvore(cop(raiz, no), { dy: 54 }), lista())] }); };
+  q('Percurso pós-ordem: primeiro os filhos, depois o nó. As folhas não geram código.', null);
+  var g = function (x) { if (!x.f.length) { x.lug = x.r; return x.r; } var a = g(x.f[0]), b = x.f[1] ? g(x.f[1]) : '', t = 't' + (++n); C.push([x.f[1] ? x.r : x.r === '-' ? 'neg' : x.r, a, b, t]); x.lug = t; q('Os operandos estão em <code>' + a + '</code>' + (b ? ' e <code>' + b + '</code>' : '') + '. Emite a operação e devolve o nome <code>' + t + '</code>.', x); return t; };
+  var r = g(raiz.f[1]); C.push(['=', r, '', m[1]]); raiz.lug = m[1]; q('Por fim, a cópia para <code>' + m[1] + '</code>. Foram ' + C.length + ' instruções e ' + n + ' temporários.', raiz); return Q;
+} });
+CC.roteiro('lab-dag', { controles: [{ id: 's', r: 'Bloco: uma atribuição por linha, com um operador', area: 6, v: 't1 = - c\nt2 = b * t1\nt3 = - c\nt4 = b * t3\nt5 = t2 + t4\na = t5' }], quadros: function (v) {
+  var ins = CC.tac(v.s); if (!ins.length || ins.length > 14) throw new Error('Use de 1 a 14 atribuições.'); if (ins.some(function (x) { return !x.d; })) throw new Error('Use só atribuições neste laboratório.');
+  var D = CC.dag(ins), eco = 0, cod = ins.map(CC.txtI), Q = [{ t: 'Cada nome começa apontando para o seu valor inicial, marcado com ₀.', v: [{ rot: 'Bloco', cod: cod }] }];
+  D.passos.forEach(function (p, i) { var cop = p.x.o === '='; if (!p.criou && !cop) eco++;
+    Q.push({ t: '<code>' + LAB.esc(CC.txtI(p.x)) + '</code>: ' + (cop ? 'cópia. Só acrescenta o nome ' + p.x.d + ' ao nó.' : p.criou ? 'não existe nó igual. Cria.' : '<strong>já existe um nó com esse operador e esses filhos.</strong> Reaproveita, e a conta não é repetida.'), v: [CC.lado({ rot: 'Bloco', cod: cod, em: i }, CC.desDag(p.nos, p.n, !p.criou && !cop))] }); });
+  Q.push({ t: '<strong>Pronto.</strong> ' + (eco ? eco + ' conta(s) repetida(s) deixaram de ser feitas.' : 'Nenhuma conta era repetida.') + ' Restam ' + D.nos.filter(function (n) { return n.f.length; }).length + ' operações, contra ' + ins.filter(function (x) { return x.o !== '='; }).length + ' no original.', v: [CC.desDag(D.nos, -1)] });
+  return Q;
+} });
+})();
+</script>
+</body>
+</html>

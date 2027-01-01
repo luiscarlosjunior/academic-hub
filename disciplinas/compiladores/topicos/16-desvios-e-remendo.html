@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Desvios, curto-circuito e remendo · Compiladores · AcademicHub</title>
+<meta name="description" content="Tradução de comandos de controle: expressões booleanas com curto-circuito, if, while e switch em código de três endereços, e backpatching para gerar tudo em uma passada.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/16-desvios-e-remendo">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-shuffle text-fuchsia-400 mr-2"></i>A máquina só sabe pular</h2>
+<div class="ah-prose">
+<p>Não existe <code>while</code> no processador. Existe "compare" e "se maior, pule para o endereço 1204". Todo comando de controle vira <strong>saltos</strong>. A tradução tem um problema interessante: ao gerar o <code>if</code>, o compilador ainda não sabe onde o bloco vai terminar, e portanto não sabe <strong>para onde</strong> pular.</p>
+</div>
+</section>
+
+<section id="moldes" data-toc="Os moldes" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-stamp text-sky-400 mr-2"></i>Os moldes de cada comando</h2>
+<div class="ah-prose">
+<p>Cada comando tem um molde fixo. O compilador só preenche os espaços.</p>
+</div>
+<pre class="ah-code my-4"><code>if (B) S1                    if (B) S1 else S2              while (B) S1
+
+    se B: V, senão F             se B: V, senão F          I:
+V:  S1                       V:  S1                             se B: V, senão F
+F:                               goto FIM                   V:  S1
+                             F:  S2                             goto I
+                             FIM:                           F:</code></pre>
+<div class="ah-prose">
+<p>Os dois saltos sem condição são os mais esquecidos. Sem o <code>goto FIM</code>, o programa executaria os <strong>dois</strong> lados do <code>if</code>. Sem o <code>goto I</code>, o laço rodaria uma vez só.</p>
+<p>O <code>for (a; b; c) S</code> é açúcar sintático: vira <code>a; while (b) { S; c; }</code>.</p>
+</div>
+<div id="lab-moldes" class="my-4"></div>
+</section>
+
+<section id="booleanas" data-toc="Booleanas" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-code-branch text-emerald-400 mr-2"></i>Expressões booleanas: o valor é o lugar</h2>
+<div class="ah-prose">
+<p>Em <code>if (a &lt; b &amp;&amp; c &lt; d)</code>, não é preciso calcular um valor "verdadeiro" e depois testá-lo. Basta <strong>pular para o lugar certo</strong>. O valor da expressão passa a ser a posição em que o programa está.</p>
+<p>A tradução recebe dois destinos, V e F, e os distribui (são atributos <strong>herdados</strong>, como no tópico 12):</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Expressão</th><th>Tradução</th></tr></thead><tbody><tr><td><code>a &lt; b</code></td><td><code>if a &lt; b goto V</code>, depois <code>goto F</code></td></tr><tr><td><code>B1 &amp;&amp; B2</code></td><td>B1 com destinos (M, F); <code>M:</code>; B2 com destinos (V, F)</td></tr><tr><td><code>B1 || B2</code></td><td>B1 com destinos (V, M); <code>M:</code>; B2 com destinos (V, F)</td></tr><tr><td><code>! B1</code></td><td>B1 com destinos (F, V): só <strong>troca</strong> os dois</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>Leia o <code>&amp;&amp;</code> em português: "se B1 for falso, o resultado já é falso: vá direto para F. Se for verdadeiro, ainda falta ver B2". Isso é o <strong>curto-circuito</strong>, e ele surge de graça na tradução.</p>
+</div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> O operador <code>!</code> não gera <strong>nenhuma</strong> instrução. Trocar os destinos já é negar.</div></div>
+<div class="ah-prose">
+<h3>Curto-circuito não é só velocidade</h3>
+<p><code>if (p != NULL &amp;&amp; p-&gt;valor &gt; 0)</code> só é seguro porque a segunda parte não roda quando a primeira falha. A linguagem <strong>garante</strong> isso, e programas dependem dessa garantia. Os operadores <code>&amp;</code> e <code>|</code>, sem curto-circuito, avaliariam os dois lados, e o programa quebraria.</p>
+</div>
+</section>
+
+<section id="remendo" data-toc="O remendo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-bandage text-amber-400 mr-2"></i>Remendo: preencher depois</h2>
+<div class="ah-prose">
+<p>Com dois percursos da árvore é fácil: no primeiro geram-se rótulos simbólicos; no segundo, calculam-se endereços. Mas um compilador de <strong>uma</strong> passada, acoplado a um analisador LR, precisa emitir <code>goto ___</code> sem saber o destino.</p>
+<p>O truque chama-se <strong>backpatching</strong>, ou remendo:</p>
+<ol><li>Gere o salto com o destino <strong>em branco</strong>.</li><li><strong>Anote</strong> o número dessa instrução em uma lista.</li><li>Quando o destino for conhecido, volte e preencha todas as da lista.</li></ol>
+<p>Cada expressão booleana carrega duas listas: <code>listaV</code>, os saltos que devem ir para o lado verdadeiro, e <code>listaF</code>, para o falso. As operações são três:</p>
+<ul><li><code>cria(i)</code>: lista nova só com a instrução <em>i</em>;</li><li><code>junta(p, q)</code>: une duas listas;</li><li><code>remenda(p, i)</code>: escreve o destino <em>i</em> em todas as instruções de <em>p</em>.</li></ul>
+</div>
+<pre class="ah-code my-4"><code>B → B1 || M B2    remenda(B1.listaF, M.instr)
+                  B.listaV = junta(B1.listaV, B2.listaV)
+                  B.listaF = B2.listaF
+B → B1 &amp;&amp; M B2    remenda(B1.listaV, M.instr)
+                  B.listaV = B2.listaV
+                  B.listaF = junta(B1.listaF, B2.listaF)
+B → ! B1          B.listaV = B1.listaF;  B.listaF = B1.listaV
+M → ε             M.instr = próxima instrução</code></pre>
+<div class="ah-prose">
+<p><code>M</code> é um <strong>marcador</strong>: não gera texto nenhum. Ele só existe para anotar onde B2 começa, no momento exato.</p>
+</div>
+<div id="lab-remendo" class="my-4"></div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> É como escrever uma carta com "veja a página ___". Você deixa o espaço, anota em que linhas ele está e, ao terminar, volta e escreve o número.</div></div>
+<div class="ah-prose">
+<p>O <code>break</code> funciona do mesmo jeito: gera um <code>goto</code> em branco e entra na lista do laço que o envolve. Quando o laço termina, todos os <code>break</code> são remendados de uma vez.</p>
+</div>
+</section>
+
+<section id="switch" data-toc="O switch" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-list-check text-violet-400 mr-2"></i>O switch pode ser muito rápido</h2>
+<div class="ah-prose">
+<p>Um <code>switch</code> com muitos casos tem três traduções possíveis, e o compilador escolhe:</p>
+<ul><li><strong>Poucos casos</strong>: uma sequência de <code>if</code>.</li><li><strong>Valores próximos</strong> (0, 1, 2, 3...): uma <strong>tabela de saltos</strong>. O valor é o índice de um vetor de endereços. O custo é o mesmo com 5 ou com 500 casos.</li><li><strong>Valores espalhados</strong>: busca binária com comparações, ou tabela de espalhamento.</li></ul>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Em C, sem <code>break</code>, a execução continua no próximo caso. Não é um erro do compilador: os corpos são gerados um depois do outro, e o <code>break</code> é só um <code>goto</code> para o fim. Sem o salto, a máquina segue em frente.</div></div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Traduza <code>if (a &lt; b || c &lt; d &amp;&amp; e &lt; f) x = 1;</code> para código de três endereços.</summary><div><div class="ah-prose">
+<p><code>&amp;&amp;</code> é mais forte: a expressão é <code>a &lt; b || (c &lt; d &amp;&amp; e &lt; f)</code>.</p>
+</div>
+<pre class="ah-code my-4"><code>    if a &lt; b goto L1
+    goto L2
+L2: if c &lt; d goto L3
+    goto L4
+L3: if e &lt; f goto L1
+    goto L4
+L1: x = 1
+L4:</code></pre>
+<div class="ah-prose">
+<p>O <code>goto L2</code> logo antes de <code>L2:</code> é inútil. Um compilador melhor inverte o teste: <code>if a &gt;= b goto L2</code>. A otimização (tópico 21) remove os que sobrarem.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Faça o remendo de <code>x &lt; 100 || x &gt; 200 &amp;&amp; x != y</code>, começando na instrução 100.</summary><div><div class="ah-prose">
+<p>É o exemplo 6.24 do livro.</p>
+<ul><li>100: <code>if x &lt; 100 goto _</code>; 101: <code>goto _</code>. listaV = {100}, listaF = {101}.</li><li>102: <code>if x &gt; 200 goto _</code>; 103: <code>goto _</code>. listaV = {102}, listaF = {103}.</li><li>104: <code>if x != y goto _</code>; 105: <code>goto _</code>. listaV = {104}, listaF = {105}.</li><li><code>&amp;&amp;</code>: remenda {102} com 104. listaV = {104}, listaF = {103, 105}.</li><li><code>||</code>: remenda {101} com 102. listaV = {100, 104}, listaF = {103, 105}.</li></ul>
+<p>Os quatro saltos restantes esperam o <code>if</code> que contém a expressão.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Traduza <code>do S while (B);</code>. O que muda em relação ao <code>while</code>?</summary><div><pre class="ah-code my-4"><code>I:  S
+    se B: I, senão FIM
+FIM:</code></pre>
+<div class="ah-prose">
+<p>O teste fica no fim, e o destino verdadeiro é o próprio início. Há um salto a menos por volta. Por isso os compiladores transformam <code>while (B) S</code> em <code>if (B) do S while (B)</code>.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório dos moldes, escreva um <code>if</code> dentro de um <code>while</code> e marque, no papel, a que molde pertence cada rótulo.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Faça à mão o remendo de <code>!(a &lt; b &amp;&amp; c &lt; d)</code> e confira. Quantas instruções o <code>!</code> acrescentou?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Use o <em>Compiler Explorer</em> para compilar um <code>switch</code> com 4, 8 e 100 casos seguidos. Em que ponto aparece a tabela de saltos?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Acrescente <code>break</code> ao molde do <code>while</code>: que lista é criada, quem a junta e quem a remenda?</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Seções 6.6 a 6.8.</li>
+<li class="text-slate-300 leading-relaxed">NYSTROM, Robert. <em>Crafting Interpreters</em>. 2021. Capítulo 23: saltos com remendo em <em>bytecode</em>. <a class="ah-cita" href="https://craftinginterpreters.com/jumping-back-and-forth.html" target="_blank" rel="noopener">Leitura livre</a>.</li>
+<li class="text-slate-300 leading-relaxed">GODBOLT, Matt. <em>Compiler Explorer</em>. Veja o código gerado por dezenas de compiladores. <a class="ah-cita" href="https://godbolt.org/" target="_blank" rel="noopener">godbolt.org</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Em B1 &amp;&amp; B2, para onde vai a execução quando B1 é falso?</p>
+<button class="ah-quiz-opt">Para o início de B2</button>
+<button class="ah-quiz-opt">Direto para o destino falso de toda a expressão</button>
+<button class="ah-quiz-opt">Para o destino verdadeiro</button>
+<button class="ah-quiz-opt">Para a instrução seguinte</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Se um lado é falso, o &amp;&amp; já é falso. B2 não é avaliado.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">O que o remendo resolve?</p>
+<button class="ah-quiz-opt">A falta de registradores</button>
+<button class="ah-quiz-opt">A ambiguidade do senão</button>
+<button class="ah-quiz-opt">Saltar para um endereço que ainda não é conhecido quando o salto é gerado</button>
+<button class="ah-quiz-opt">A conversão de tipos</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O destino fica em branco, anotado em uma lista, e é preenchido quando se torna conhecido.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="0">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Quantas instruções o operador ! gera na tradução por saltos?</p>
+<button class="ah-quiz-opt">Nenhuma, só troca os destinos</button>
+<button class="ah-quiz-opt">Uma</button>
+<button class="ah-quiz-opt">Duas</button>
+<button class="ah-quiz-opt">Depende do operando</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Negar é trocar o lugar para onde se vai em caso verdadeiro pelo lugar do caso falso.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+var EX = { se: 'int a = 3; int b = 5; int x = 0;\nif (a < b && !(b == 4)) x = 1;\nelse x = 2;\nprint(x);', en: 'int i = 0;\nwhile (i < 3) {\n  print(i);\n  i = i + 1;\n}', mi: 'int n = 6; int p = 0;\nwhile (n > 1) {\n  if (n % 2 == 0) n = n / 2;\n  else n = 3 * n + 1;\n  p = p + 1;\n}\nprint(p);' };
+CC.sim('lab-moldes', { controles: [{ id: 'k', r: 'Exemplo', ops: [['se', 'if com else'], ['en', 'while'], ['mi', 'if dentro de while'], ['meu', 'o meu, abaixo']], v: 'se' }, { id: 's', r: 'Meu programa (escolha “o meu”)', area: 4, v: 'int a = 1;\nif (a == 1 || a == 2) print(a);' }], saida: function (v) {
+  var s = v.k === 'meu' ? v.s : EX[v.k], r = CC.compila(s, 4); if (r.erros.length) throw new Error('Linha ' + r.erros[0].l + ': ' + r.erros[0].m + '.');
+  var f = r.tac[r.tac.length - 1], B = CC.blocos(f.cod), x = CC.executa(r.tac);
+  return [CC.lado({ rot: 'Fonte', cod: s.split('\n') }, { rot: 'Três endereços', cod: f.cod.map(function (i) { return (i.o === 'rot' ? '' : '    ') + CC.txtI(i); }) }), { rot: 'Como grafo: cada caixa executa do começo ao fim sem desviar' }, CC.fluxo(B), LAB.nota('Saída do programa: <code>' + (x.saida.join(' ') || 'nada') + '</code>, em ' + x.n + ' instruções executadas.')];
+} });
+CC.roteiro('lab-remendo', { controles: [{ id: 'e', r: 'Expressão booleana', texto: true, v: 'x < 100 || x > 200 && x != y' }], quadros: function (v) {
+  var R = CC.remendo(v.e), pg = 0, cj = function (l) { return '{' + l.join(', ') + '}'; };
+  var vis = function (cod, on, a, b) { return [{ rot: 'Instruções geradas', tab: { c: ['nº', 'instrução', 'destino'], l: cod.map(function (x, i) { return [R.base + i, x.t, x.l == null ? '___' : x.l]; }), on: on } }, { rot: 'Saltos ainda sem destino', tab: { c: ['lista', 'instruções'], l: [['verdadeira', cj(a)], ['falsa', cj(b)]] } }]; };
+  var Q = R.passos.map(function (p) { var pe = null; if (p.rem && p.rem.length && !pg) { pg++; var ou = p.t.indexOf('||') >= 0; pe = { q: 'Os dois lados de ' + (ou ? '||' : '&&') + ' estão prontos. Qual lista do lado esquerdo já tem destino conhecido?', ops: ['a verdadeira', 'a falsa'], c: ou ? 1 : 0, e: ou ? 'Se a esquerda é falsa, falta avaliar a direita, e já se sabe onde ela começa.' : 'Se a esquerda é verdadeira, falta avaliar a direita, e já se sabe onde ela começa.' }; }
+    return { t: 'Para <code>' + LAB.esc(p.no) + '</code>. ' + LAB.esc(p.t), pa: pe, v: vis(p.cod, p.rem && p.rem.length ? p.rem.map(function (i) { return i - R.base; }) : p.v.concat(p.f).map(function (i) { return i - R.base; }), p.v, p.f) }; });
+  var fim = R.base + R.cod.length, c = R.cod.map(function (x, i) { return { t: x.t, l: x.l != null ? x.l : R.v.indexOf(R.base + i) >= 0 ? fim : 'FIM' }; });
+  Q.push({ t: 'Em <code>if (B) S</code>, o comando S começa em ' + fim + '. <strong>Remenda a lista verdadeira com ' + fim + '</strong>. A falsa é remendada quando S terminar (aqui, FIM).', v: vis(c, R.v.map(function (i) { return i - R.base; }), [], []) });
+  return Q;
+} });
+})();
+</script>
+</body>
+</html>

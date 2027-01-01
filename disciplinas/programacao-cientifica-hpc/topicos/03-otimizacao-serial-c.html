@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="hpc/03-otimizacao-serial-c">
@@ -123,6 +124,53 @@ bloco          0.0561         4.79   0.00e+00</code></pre>
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-orange-400 mr-2"></i>Por que o compilador não faz tudo sozinho</h2>
+<div class="ah-prose">
+<p>O compilador só pode aplicar uma transformação se ela preservar o resultado em <strong>todos</strong> os casos possíveis. Muitas vezes você sabe algo que ele não sabe. Otimizar código serial é, em boa parte, contar a ele.</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>O que você sabe</th><th>Como dizer</th></tr></thead><tbody><tr><td>os vetores não se sobrepõem</td><td><code>double *restrict a</code></td></tr><tr><td>a ordem das somas não importa</td><td><code>-ffast-math</code> ou <code>#pragma omp simd reduction(+:s)</code></td></tr><tr><td>as iterações são independentes</td><td><code>#pragma omp simd</code></td></tr><tr><td>o processador é este</td><td><code>-march=native</code></td></tr></tbody></table></div>
+<div class="ah-prose">
+<h3>A soma que não vetoriza</h3>
+<p><code>for (i) s += a[i]</code> parece trivial. Mas a adição em ponto flutuante não é associativa: <code>(a + b) + c</code> pode diferir de <code>a + (b + c)</code> no último bit. Por padrão, o GCC respeita a ordem escrita, e cada soma espera a anterior: 4 ciclos por elemento em muitos processadores. Com autorização para reordenar, mantêm-se vários acumuladores, e o ganho chega a dez vezes ou mais. O preço é um resultado ligeiramente diferente.</p>
+<h3>Blocking em três linhas</h3>
+<p>A ordem <code>ikj</code> resolve a localidade <strong>espacial</strong>. Para matrizes grandes, falta a <strong>temporal</strong>: B inteira passa pelo cache a cada linha de A. A solução é multiplicar blocos que caibam no cache:</p>
+</div>
+<pre class="ah-code my-4"><code>for (ii = 0; ii &lt; n; ii += B)
+  for (kk = 0; kk &lt; n; kk += B)
+    for (i = ii; i &lt; min(ii+B, n); i++)
+      for (k = kk; k &lt; min(kk+B, n); k++)
+        for (j = 0; j &lt; n; j++)
+          c[i][j] += a[i][k] * b[k][j];</code></pre>
+<div class="ah-prose">
+<p>O bom B depende da máquina: meça. Ou use uma biblioteca BLAS, feita por quem passou anos nisso.</p>
+<h3>Ordem de trabalho</h3>
+<p>Algoritmo, depois acesso à memória, depois vetorização, depois microajustes. Cada passo costuma valer mais do que todos os seguintes.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> <code>-ffast-math</code> também autoriza supor que não há NaN nem infinito. Testes como <code>isnan(x)</code> podem deixar de funcionar. Ative só o necessário e compare os resultados.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: ordem dos laços, contada acesso por acesso" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-orange-400 mr-2"></i>Laboratório: ordem dos laços, contada acesso por acesso</h2>
+<div class="ah-prose">
+<p>A multiplicação C = A × B é executada de verdade sobre um cache simulado. Compare as ordens e encontre o bloco que mais ajuda.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-orange-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. O cache L1 tem 32 KB. Qual o maior bloco B para que três blocos de <code>double</code> caibam?</summary><div><div class="ah-prose">
+<p>3 × B² × 8 ≤ 32.768, logo B² ≤ 1.365 e B ≤ 36. Use 32, para alinhar com o SIMD e deixar folga.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Cada partícula tem 8 campos <code>double</code>. Um laço usa só x, y e z. Quanto da banda se perde em AoS?</summary><div><div class="ah-prose">
+<p>Cada partícula ocupa uma linha de 64 bytes, e só 24 são usados: 62,5% do tráfego é desperdiçado. Em SoA, todo byte trazido é útil, e o laço ainda vetoriza com facilidade. Se outro laço usa todos os campos juntos, AoS pode ser melhor lá.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-5"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
   <div class="space-y-5">
@@ -161,5 +209,16 @@ bloco          0.0561         4.79   0.00e+00</code></pre>
 
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js?v=tema3"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+const mem={};function sim(N,ord,B,K){const key=[N,ord,B,K].join();if(mem[key])return mem[key];const C=new Map();let f=0,t=0;const ac=(m,i,j)=>{const L=m*1e6+((i*N+j)>>3);t++;if(C.has(L))C.delete(L);else{f++;if(C.size>=K)C.delete(C.keys().next().value)}C.set(L,1)},op=(i,j,k)=>{ac(0,i,k);ac(1,k,j);ac(2,i,j)};
+ if(ord==='ijk')for(let i=0;i<N;i++)for(let j=0;j<N;j++)for(let k=0;k<N;k++)op(i,j,k);if(ord==='ikj')for(let i=0;i<N;i++)for(let k=0;k<N;k++)for(let j=0;j<N;j++)op(i,j,k);if(ord==='jki')for(let j=0;j<N;j++)for(let k=0;k<N;k++)for(let i=0;i<N;i++)op(i,j,k);
+ if(ord==='blo')for(let I=0;I<N;I+=B)for(let Q=0;Q<N;Q+=B)for(let J=0;J<N;J+=B)for(let i=I;i<Math.min(I+B,N);i++)for(let k=Q;k<Math.min(Q+B,N);k++)for(let j=J;j<Math.min(J+B,N);j++)op(i,j,k);return mem[key]=[f,t]}
+LAB.sim('lab-tema',{controles:[{id:'n',r:'N',ops:[[16,'16'],[32,'32'],[48,'48']],v:48},{id:'k',r:'Cache',ops:[[16,'16 linhas (1 KB)'],[48,'48 linhas (3 KB)'],[128,'128 linhas (8 KB)']],v:48},{id:'b',r:'Tamanho do bloco',ops:[[4,'4'],[8,'8'],[16,'16'],[24,'24']],v:8}],saida:v=>{
+ const R=[['ijk (clássica)','ijk'],['jki (a pior em C)','jki'],['ikj','ikj'],['ikj em blocos de '+v.b,'blo']].map(x=>[x[0],...sim(v.n,x[1],v.b,v.k)]),m=Math.max(...R.map(x=>x[1])),mi=Math.min(...R.map(x=>x[1]));return [LAB.barras(R.map(x=>[x[0],x[1],x[1]===mi?'ok':x[1]===m?'bad':'info',LAB.fmt(x[1],0)+' falhas']),m),LAB.nota('Todas fazem as mesmas '+LAB.fmt(v.n**3,0)+' multiplicações. A melhor ordem tem <strong>'+LAB.fmt(m/mi,1)+' vezes</strong> menos falhas de cache. Três blocos de '+v.b+' × '+v.b+' ocupam '+LAB.fmt(3*v.b*v.b/8,0)+' linhas, e o cache tem '+v.k+'.'+(3*v.b*v.b/8>v.k?' O bloco não cabe.':''),3*v.b*v.b/8>v.k?'warn':'ok')]}})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

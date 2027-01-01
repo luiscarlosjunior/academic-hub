@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗄️</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="sqlite/09-delete-exclusao">
@@ -144,6 +145,45 @@ print(&quot;consulta normal depois da exclusão lógica:&quot;, con.execute(&quo
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-sky-400 mr-2"></i>Apagar, arquivar ou anonimizar</h2>
+<div class="ah-prose">
+<p>Antes de escrever <code>DELETE</code>, pergunte quem ainda vai precisar do dado. Há três respostas comuns:</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Situação</th><th>O que fazer</th></tr></thead><tbody><tr><td>lixo técnico: sessão vencida, rascunho</td><td><code>DELETE</code></td></tr><tr><td>o histórico importa: venda, nota fiscal</td><td>exclusão lógica ou tabela de arquivo</td></tr><tr><td>dado pessoal com pedido de eliminação</td><td>anonimizar: trocar nome e e-mail e manter o resto</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>O terceiro caso vem da lei. A LGPD dá ao titular o direito de pedir a eliminação de dados, mas também há documentos que a empresa é obrigada a guardar. Anonimizar atende aos dois lados. Os casos concretos pedem orientação jurídica.</p>
+<h3>O preço da exclusão lógica</h3>
+<p>- Toda consulta precisa de <code>WHERE excluido_em IS NULL</code>. Esquecer uma vez basta para mostrar o que foi apagado. Uma <strong>view</strong> com o filtro reduz o risco. - <code>UNIQUE (email)</code> passa a impedir que um cliente excluído volte a se cadastrar. A saída é um índice único parcial, só para os ativos. - A tabela só cresce. Planeje mover os antigos para um arquivo.</p>
+<h3>Cascata: o teste da frase</h3>
+<p>"Um X sem o seu Y faz sentido?" Um item de pedido sem pedido não faz: <code>CASCADE</code>. Um empréstimo sem cliente ainda é um fato que aconteceu: <code>RESTRICT</code>. Um livro sem categoria continua sendo um livro: <code>SET NULL</code>.</p>
+<h3>O espaço não volta sozinho</h3>
+<p>Após um DELETE grande, o arquivo fica do mesmo tamanho: as páginas vazias são reaproveitadas depois. <code>VACUUM</code> reescreve o arquivo compacto.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Apagar milhões de linhas em uma transação bloqueia os outros por muito tempo. Apague em lotes, com <code>WHERE id IN (SELECT id ... LIMIT 1000)</code>, e confirme entre eles.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: recusa, cascata e exclusão lógica" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-sky-400 mr-2"></i>Laboratório: recusa, cascata e exclusão lógica</h2>
+<div class="ah-prose">
+<p>Observe o que o banco protege e o que ele leva junto.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-sky-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. <code>categoria</code> tem muitos <code>produto</code>. A loja extingue uma categoria. Qual ação na chave estrangeira?</summary><div><div class="ah-prose">
+<p><code>SET NULL</code> se o produto pode ficar sem categoria, ou <code>RESTRICT</code> para obrigar a equipe a reclassificar antes. <code>CASCADE</code> apagaria produtos ainda à venda.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Como ver o que um DELETE vai apagar sem apagar?</summary><div><div class="ah-prose">
+<p>Rode <code>SELECT * FROM t WHERE &lt;mesma condição&gt;</code>. Outra forma é abrir <code>BEGIN</code>, executar o DELETE, conferir a contagem e escolher entre <code>COMMIT</code> e <code>ROLLBACK</code>.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="exercicios" data-toc="Exercícios" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-3"><i class="fa-solid fa-trash-can text-sky-400 mr-2"></i>Exercícios</h2>
   <div class="ah-prose">
@@ -176,5 +216,15 @@ print(&quot;consulta normal depois da exclusão lógica:&quot;, con.execute(&quo
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){LAB.sql('lab-tema',{inicial:'DELETE FROM livro WHERE id = 3;',missoes:[
+{e:'Tente apagar o cliente 1, que tem empréstimos, e leia a recusa.',dica:'A chave estrangeira de emprestimo não tem ação, então recusa.',sol:'DELETE FROM cliente WHERE id = 1;',erro:'FOREIGN KEY'},
+{e:'Apague o livro 2, que nunca foi emprestado. O vínculo com o autor deve sumir, e o autor, ficar.',dica:'livro_autor usa ON DELETE CASCADE.',sol:'DELETE FROM livro WHERE id = 2;',confere:"SELECT 'livro', count(*) FROM livro UNION ALL SELECT 'livro_autor', count(*) FROM livro_autor UNION ALL SELECT 'autor', count(*) FROM autor;"},
+{e:'Acrescente a cliente a coluna de texto <code>excluido_em</code> e marque a cliente 3 como excluída em 2026-06-01.',dica:'ALTER TABLE e depois UPDATE.',sol:"ALTER TABLE cliente ADD COLUMN excluido_em TEXT;\nUPDATE cliente SET excluido_em = '2026-06-01' WHERE id = 3;",confere:'SELECT id, excluido_em FROM cliente ORDER BY id;'},
+{e:'Anonimize a cliente 1: nome "anônimo" e e-mail NULL. Os empréstimos dela devem continuar.',dica:'É um UPDATE, não um DELETE.',sol:"UPDATE cliente SET nome = 'anônimo', email = NULL WHERE id = 1;",confere:'SELECT c.nome, c.email, count(e.id) FROM cliente c LEFT JOIN emprestimo e ON e.cliente_id = c.id GROUP BY c.id ORDER BY c.id;'}]})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

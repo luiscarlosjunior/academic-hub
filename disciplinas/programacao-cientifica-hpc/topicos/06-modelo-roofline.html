@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="hpc/06-modelo-roofline">
@@ -136,6 +137,42 @@ ponto de inflexao (ridge) = 1.03 flop/byte</code></pre>
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-orange-400 mr-2"></i>Calcular a intensidade sem se enganar</h2>
+<div class="ah-prose">
+<p>Contar operações é fácil; contar bytes é onde se erra. Três armadilhas:</p>
+<ul><li><strong>Escrever também lê.</strong> Ao gravar em <code>a[i]</code>, o processador normalmente traz a linha para o cache antes. A tríade <code>a[i] = b[i] + s*c[i]</code> move 4 palavras, e não 3: 32 bytes para 2 operações, AI = 0,0625. O processador tem instruções que evitam essa leitura.</li><li><strong>O cache reduz o tráfego.</strong> Em um stencil de 5 pontos, cada célula é lida cinco vezes, mas vai à memória uma só, se três linhas da malha couberem no cache. A AI depende da máquina e do tamanho.</li><li><strong>O fundo do gráfico também é ruim.</strong> Estar longe do teto significa que o limite é <strong>outro</strong>: falta de vetorização, dependência entre instruções, desequilíbrio entre threads.</li></ul>
+<h3>O que fazer em cada região</h3>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Posição</th><th>Diagnóstico</th><th>Ação</th></tr></thead><tbody><tr><td>encostado na rampa</td><td>limitado por memória</td><td>aumentar a AI: blocking, fundir laços, usar <code>float</code></td></tr><tr><td>encostado no teto plano</td><td>limitado por cálculo</td><td>trocar o algoritmo ou a máquina</td></tr><tr><td>longe dos dois</td><td>há desperdício</td><td>vetorizar, balancear, usar mais threads</td></tr></tbody></table></div>
+<div class="ah-prose">
+<h3>Precisão é banda</h3>
+<p>Trocar <code>double</code> por <code>float</code> corta os bytes pela metade e dobra a AI. Em kernels limitados por memória, o ganho chega perto de 2 vezes. O preço é a precisão: 7 dígitos em vez de 16. Uma saída comum é a precisão mista: iterar em <code>float</code> e corrigir o resíduo em <code>double</code>.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Aumentar a AI não é meta em si. Recalcular valores em vez de lê-los aumenta a AI e os GFLOP/s, e pode piorar o <strong>tempo</strong>. O que importa é o tempo até a resposta.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: calcule a intensidade de quatro kernels" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-orange-400 mr-2"></i>Laboratório: calcule a intensidade de quatro kernels</h2>
+<div class="ah-prose">
+<p>A máquina tem pico de 200 GFLOP/s e banda de 50 GB/s. O joelho do telhado fica em 200/50 = 4 FLOP/byte. Preveja o limite de cada kernel.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-orange-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. O stencil mede 4 GFLOP/s em uma máquina cujo teto para ele é 12,5. O que tentar primeiro?</summary><div><div class="ah-prose">
+<p>Ele está a um terço do teto, então há desperdício antes de chegar ao limite da memória. Verifique se vetorizou (relatório do compilador), se usa todos os núcleos e se a inicialização dos dados foi paralela (NUMA). Blocking vem depois.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. O mesmo kernel, com AI = 0,25, vai para uma GPU de 2.000 GFLOP/s e 1.000 GB/s. Qual é o ganho máximo?</summary><div><div class="ah-prose">
+<p>O teto é 1.000 × 0,25 = 250 GFLOP/s, 20 vezes os 12,5. O ganho vem da banda (1.000/50), e não do pico de cálculo, que é só 10 vezes maior.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-5"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
   <div class="space-y-5">
@@ -214,5 +251,13 @@ ponto de inflexao (ridge) = 1.03 flop/byte</code></pre>
   desenha();
 })();
 </script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+const P=200,B=50,K=(n,c,f,b,t,ops,k,e)=>({t,v:[{cod:c},LAB.cartoes([['FLOP por iteração',f],['bytes da memória',b],['AI',LAB.fmt(f/b,3)]]),LAB.linhas({series:[{n:'telhado',pts:[.03,.1,1,4,10,30].map(x=>[x,Math.min(P,B*x)]),cor:'on'},{n:n,pts:[[f/b,Math.min(P,B*f/b)]],cor:'warn',pontos:1,r:7}],x:'FLOP/byte (log)',y:'GFLOP/s (log)',xlog:1,ylog:1})],p:{q:'Qual é o desempenho máximo?',ops,c:k,e}});
+LAB.passos('lab-tema',[K('tríade',['a[i] = b[i] + s * c[i];'],2,32,'<strong>Tríade.</strong> Uma soma e uma multiplicação. Lê b e c, lê a linha de a e a escreve: 4 × 8 bytes.',['200 GFLOP/s','3,1 GFLOP/s','25 GFLOP/s'],1,'50 × 0,0625 = 3,1 GFLOP/s: 1,6% do pico. Mais núcleos não ajudam se a banda já acabou.'),K('stencil',['n[i][j] = c0*a[i][j] + c1*(a[i-1][j] + a[i+1][j]','                         + a[i][j-1] + a[i][j+1]);'],6,24,'<strong>Stencil de 5 pontos.</strong> Com três linhas da malha no cache, só um valor novo vem da memória, mais a leitura e a escrita de n: 24 bytes.',['12,5 GFLOP/s','50 GFLOP/s','200 GFLOP/s'],0,'50 × 0,25 = 12,5. Continua na rampa.'),K('n-corpos',['r2 = dx*dx + dy*dy + dz*dz + eps;','f  = m[j] / (r2 * sqrt(r2));   // ~20 FLOP por par','// as posições cabem no cache'],20,.5,'<strong>N-corpos.</strong> Cada partícula é reutilizada com muitas outras, e os dados ficam no cache. Vem pouco da memória, cerca de 0,5 byte por par.',['2.000 GFLOP/s','200 GFLOP/s','40 GFLOP/s'],1,'A rampa daria 50 × 40 = 2.000, mas o teto é 200. Aqui, vetorizar e usar mais núcleos compensa.'),{t:'O mesmo processador entrega de 3 a 200 GFLOP/s, conforme o kernel. Por isso “quantos GFLOP/s tem a máquina” diz pouco sem a intensidade do programa.',v:LAB.barras([['tríade',3.1,'bad','3,1'],['stencil',12.5,'warn','12,5'],['n-corpos',200,'ok','200']])}])})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

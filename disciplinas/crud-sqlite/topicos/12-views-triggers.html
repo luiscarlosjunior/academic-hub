@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗄️</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="sqlite/12-views-triggers">
@@ -158,6 +159,43 @@ except sqlite3.IntegrityError as e:
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-sky-400 mr-2"></i>Regras que moram no banco: quando vale a pena</h2>
+<div class="ah-prose">
+<p>Views e triggers respondem a perguntas diferentes. A <strong>view</strong> dá nome a uma pergunta. O <strong>trigger</strong> reage a um acontecimento. Os dois ficam no banco e valem para todos os programas que o usam, e essa é a força e o risco deles.</p>
+<h3>View como contrato</h3>
+<p>Programas que leem <code>vw_emprestimos_abertos</code> não sabem como as tabelas estão organizadas. Se amanhã <code>emprestimo</code> for dividida em duas, reescreve-se a view e ninguém mais muda. Ela também limita a exposição: uma view sem a coluna <code>email</code> pode ser entregue a um relatório.</p>
+<p>Uma view comum não guarda dados: a consulta roda a cada uso. Uma view lenta continua lenta. Bancos como o PostgreSQL têm a <strong>materializada</strong>, que guarda o resultado e precisa ser atualizada.</p>
+<h3>Trigger: três usos que se justificam</h3>
+<p>- <strong>Auditoria</strong>: registrar quem mudou o quê, sem depender de cada programa lembrar. - <strong>Regra entre linhas</strong>: algo que o <code>CHECK</code> não alcança, pois ele só enxerga a própria linha. - <strong>Dado derivado</strong>: manter um total sempre igual à soma dos itens.</p>
+<p>No terceiro caso, desconfie. Se o total pode ser calculado na hora, guarde-o só quando a leitura for um gargalo medido.</p>
+<h3>Trigger ou código?</h3>
+<p>Se a regra protege o <strong>dado</strong>, o banco é um bom lugar. Se descreve um <strong>processo</strong> (enviar e-mail, calcular frete), é melhor no código, onde é visível, testado e versionado com o resto.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Um trigger roda <strong>dentro</strong> da transação de quem o disparou. Se ele falha, a operação original falha. Se ele é lento, todo INSERT fica lento.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: auditoria automática" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-sky-400 mr-2"></i>Laboratório: auditoria automática</h2>
+<div class="ah-prose">
+<p>Crie as peças e comprove que elas funcionam sem que o programa saiba que existem.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-sky-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Um trigger mantém <code>pedido.total</code>. Um dia, os totais não batem com os itens. O que pode ter acontecido?</summary><div><div class="ah-prose">
+<p>O trigger cobre INSERT e esqueceu UPDATE ou DELETE de itens; ou os dados foram importados antes de ele existir. Uma consulta de conferência periódica, que compara total e soma, revelaria o problema cedo.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Por que "o saldo nunca fica negativo" pede CHECK, e não trigger?</summary><div><div class="ah-prose">
+<p>O <code>CHECK</code> é declarativo: diz o que é verdade, sem código, e cobre INSERT e UPDATE. O trigger exige escrever e testar cada caso. Use a ferramenta mais simples que resolve.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="exercicios" data-toc="Exercícios" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-3"><i class="fa-solid fa-eye text-sky-400 mr-2"></i>Exercícios</h2>
   <div class="ah-prose">
@@ -190,5 +228,14 @@ except sqlite3.IntegrityError as e:
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){LAB.sql('lab-tema',{inicial:"CREATE VIEW v AS SELECT titulo, preco FROM livro WHERE preco > 30;\nSELECT * FROM v;",missoes:[
+{e:'Crie a view <code>vw_abertos</code> com título do livro e nome do cliente dos empréstimos não devolvidos e consulte tudo, em ordem de título.',dica:'São dois JOINs e um IS NULL.',sol:'CREATE VIEW vw_abertos AS SELECT l.titulo, c.nome FROM emprestimo e JOIN livro l ON l.id = e.livro_id JOIN cliente c ON c.id = e.cliente_id WHERE e.data_volta IS NULL;\nSELECT * FROM vw_abertos ORDER BY titulo;'},
+{e:'Crie a tabela <code>historico (livro_id, antes, depois)</code> e um trigger que registre cada mudança de preço. Depois, mude o preço do livro 1 para 40.',dica:'AFTER UPDATE OF preco ON livro; use OLD.preco e NEW.preco.',sol:'CREATE TABLE historico (livro_id, antes, depois);\nCREATE TRIGGER t AFTER UPDATE OF preco ON livro BEGIN\n  INSERT INTO historico VALUES (NEW.id, OLD.preco, NEW.preco);\nEND;\nUPDATE livro SET preco = 40 WHERE id = 1;',confere:'SELECT * FROM historico;'},
+{e:'Crie um trigger que recuse, com RAISE(ABORT), um terceiro empréstimo aberto para o mesmo cliente. Teste com a cliente 1, que já tem um aberto. A mensagem deve conter a palavra <code>limite</code>.',dica:'BEFORE INSERT ... WHEN (SELECT count(*) ...) >= 2',sol:"CREATE TRIGGER lim BEFORE INSERT ON emprestimo\nWHEN (SELECT count(*) FROM emprestimo WHERE cliente_id = NEW.cliente_id AND data_volta IS NULL) >= 2\nBEGIN SELECT RAISE(ABORT, 'limite de empréstimos'); END;\nINSERT INTO emprestimo (livro_id, cliente_id, data_saida) VALUES (2, 1, '2026-05-01');\nINSERT INTO emprestimo (livro_id, cliente_id, data_saida) VALUES (5, 1, '2026-05-02');",erro:'limite'}]})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

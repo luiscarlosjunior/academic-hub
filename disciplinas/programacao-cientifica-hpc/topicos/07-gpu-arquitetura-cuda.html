@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="hpc/07-gpu-arquitetura-cuda">
@@ -145,6 +146,46 @@ CHECK(cudaMemcpy(hc, dc, bytes, cudaMemcpyDeviceToHost));</code></pre>
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-orange-400 mr-2"></i>Como a GPU organiza o trabalho</h2>
+<div class="ah-prose">
+<p>Pense na CPU como quatro professores e na GPU como mil alunos do fundamental. Para demonstrar um teorema, chame os professores. Para conferir dez mil contas de somar, chame os alunos, desde que todos façam <strong>a mesma coisa</strong> e que os papéis cheguem rápido.</p>
+<h3>Da grade ao índice</h3>
+<p>Cada thread precisa descobrir qual elemento é o seu:</p>
+</div>
+<pre class="ah-code my-4"><code>int i = blockIdx.x * blockDim.x + threadIdx.x;
+if (i &lt; n) c[i] = a[i] + b[i];</code></pre>
+<div class="ah-prose">
+<p>Com blocos de 256, a thread 10 do bloco 3 cuida do elemento 3 × 256 + 10 = 778. O número de blocos é arredondado <strong>para cima</strong>, <code>(n + 255) / 256</code>, e por isso sobram threads no último: o <code>if</code> impede que elas escrevam fora do vetor. Esquecê-lo é o erro mais comum no primeiro kernel.</p>
+<h3>O que um bloco garante</h3>
+<p>As threads do <strong>mesmo</strong> bloco podem dividir memória e se sincronizar com <code>__syncthreads()</code>. Entre blocos, não há ordem nenhuma: podem rodar todos juntos ou um de cada vez. É essa independência que permite ao mesmo programa usar uma GPU pequena ou uma grande. Se o seu algoritmo precisa que o bloco 5 espere o 4, ele não está pronto para a GPU.</p>
+<h3>Vale a pena levar para a GPU?</h3>
+<p>O dado precisa atravessar o barramento. Somar dois vetores de 64 MB a 25 GB/s custa cerca de 7,7 ms de transferência (ida de dois, volta de um), para um cálculo que leva uma fração de milissegundo. Sozinha, a soma não compensa. Compensa quando o dado fica na GPU e passa por <strong>muitos</strong> kernels.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Lançar um kernel é assíncrono: a CPU continua imediatamente. Cronometrar sem <code>cudaDeviceSynchronize()</code> ou eventos mede só o tempo do lançamento, e o resultado parece milagroso.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: quem calcula o quê?" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-orange-400 mr-2"></i>Laboratório: quem calcula o quê?</h2>
+<div class="ah-prose">
+<p>Distribua n elementos em blocos e localize o dono de cada índice. Observe as threads que sobram no fim.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-orange-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. n = 1.000.000 e blocos de 256. Quantos blocos e quantas threads ociosas?</summary><div><div class="ah-prose">
+<p>(1.000.000 + 255) / 256 = 3.907 blocos (divisão inteira). São 1.000.192 threads, com 192 ociosas. O desperdício é desprezível.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Um kernel leva 2 ms na GPU e 30 ms na CPU. Transferir os dados leva 10 ms na ida e 10 ms na volta. A partir de quantas execuções seguidas compensa?</summary><div><div class="ah-prose">
+<p>Uma: 22 ms contra 30 ms, já compensa pouco. Com k execuções sobre os mesmos dados: (20 + 2k) contra 30k. Com k = 10, são 40 ms contra 300 ms, 7,5 vezes. O ganho cresce rumo a 15 quando a transferência se dilui.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-5"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
   <div class="space-y-5">
@@ -183,5 +224,13 @@ CHECK(cudaMemcpy(hc, dc, bytes, cudaMemcpyDeviceToHost));</code></pre>
 
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js?v=tema3"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+LAB.sim('lab-tema',{controles:[{id:'n',r:'Elementos n',min:1,max:2000,v:1000},{id:'b',r:'Threads por bloco',ops:[[32,'32'],[64,'64'],[128,'128'],[256,'256'],[512,'512']],v:256},{id:'i',r:'Índice i a localizar',min:0,max:1999,v:778}],saida:v=>{
+ const g=Math.ceil(v.n/v.b),so=g*v.b-v.n,bl=Math.floor(v.i/v.b),th=v.i%v.b;return [{cod:['// blocos = (n + B - 1) / B = ('+v.n+' + '+(v.b-1)+') / '+v.b+' = '+g,'soma<<<'+g+', '+v.b+'>>>(a, b, c, '+v.n+');']},{rot:'blocos da grade (o destacado contém o índice i)',caixas:Array.from({length:Math.min(g,40)},(_,k)=>['bloco '+k,k===bl?'on':k===g-1&&so?'warn':'']).concat(g>40?[['… '+g+' blocos','off']]:[])},LAB.cartoes([['bloco',v.i<v.n?bl:'—'],['thread no bloco',v.i<v.n?th:'—'],['warp',v.i<v.n?Math.floor(th/32):'—'],['threads sem trabalho',so,so?'warn':'ok']]),LAB.nota(v.i>=v.n?'O índice '+v.i+' não existe no vetor: '+(bl<g?'há uma thread para ele, e é o <code>if (i &lt; n)</code> que a impede de escrever fora.':'nenhum bloco chega até ele.'):`${bl} × ${v.b} + ${th} = <strong>${v.i}</strong>.`,v.i>=v.n?'warn':'ok')]}})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

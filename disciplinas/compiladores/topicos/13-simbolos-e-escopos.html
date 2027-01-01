@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tabela de símbolos e escopos · Compiladores · AcademicHub</title>
+<meta name="description" content="Tabela de símbolos e regras de escopo: escopo léxico com pilha de tabelas, sombreamento, declaração antes do uso, escopo estático e dinâmico, e implementação eficiente.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/13-simbolos-e-escopos">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-address-book text-fuchsia-400 mr-2"></i>A quem este nome se refere?</h2>
+<div class="ah-prose">
+<p>Um programa pode ter cinquenta variáveis chamadas <code>i</code>. Quando o compilador encontra <code>i = i + 1</code>, precisa saber <strong>qual</strong> delas. Essa decisão se chama <strong>resolução de nomes</strong>, e é a primeira tarefa da análise semântica.</p>
+<p>A gramática não consegue fazer isso. Ela é <em>livre de contexto</em>: não tem como exigir que um nome tenha aparecido antes. A informação vem de fora, da <strong>tabela de símbolos</strong>.</p>
+</div>
+</section>
+
+<section id="regra" data-toc="A regra do escopo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-layer-group text-sky-400 mr-2"></i>A regra: de dentro para fora</h2>
+<div class="ah-prose">
+<p>O <strong>escopo</strong> de uma declaração é o trecho do programa em que ela vale. Em quase todas as linguagens, vale esta regra:</p>
+<p>&gt; Procure o nome no bloco atual. Se não achar, procure no bloco que o contém. Repita até o mais externo. Se não achou, é erro.</p>
+</div>
+<pre class="ah-code my-4"><code>int x = 1;              // escopo global
+{
+  int y = 2;
+  {
+    int x = 3;          // outra variável, que esconde a primeira
+    print(x + y);       // 3 + 2
+  }
+  print(x + y);         // 1 + 2
+}</code></pre>
+<div class="ah-prose">
+<p>A declaração interna <strong>sombreia</strong> a externa: enquanto dura o bloco, o <code>x</code> de fora existe, mas está invisível. Ao sair do bloco, ele reaparece, intacto.</p>
+</div>
+</section>
+
+<section id="pilha" data-toc="A implementação" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-bars-staggered text-emerald-400 mr-2"></i>Uma pilha de dicionários</h2>
+<div class="ah-prose">
+<p>A estrutura que implementa a regra é simples:</p>
+<ul><li>entrar em um bloco: <strong>empilhe</strong> um dicionário vazio;</li><li>declarar: inclua no dicionário do <strong>topo</strong> (se o nome já está ali, é erro de duplicidade);</li><li>usar: procure do topo <strong>para baixo</strong> e pare no primeiro que tiver o nome;</li><li>sair do bloco: <strong>desempilhe</strong>. As variáveis dele somem de uma vez.</li></ul>
+</div>
+<pre class="ah-code my-4"><code>class Escopos:
+    def __init__(self): self.pilha = [{}]
+    def abre(self):  self.pilha.append({})
+    def fecha(self): self.pilha.pop()
+    def declara(self, nome, info):
+        if nome in self.pilha[-1]: raise Erro(f'{nome} já declarada neste bloco')
+        self.pilha[-1][nome] = info
+    def busca(self, nome):
+        for tab in reversed(self.pilha):
+            if nome in tab: return tab[nome]
+        raise Erro(f'{nome} não declarada')</code></pre>
+<div class="ah-prose">
+<p>São quinze linhas, e elas resolvem quase tudo. Edite o programa e acompanhe a pilha:</p>
+</div>
+<div id="lab-escopos" class="my-4"></div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> Pense em apelidos. Em casa, "Júnior" é o seu irmão; na turma, é outra pessoa. Ninguém se confunde, porque o contexto mais próximo ganha.</div></div>
+</section>
+
+<section id="dados" data-toc="O que se guarda" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-database text-amber-400 mr-2"></i>O que guardar de cada nome</h2>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Informação</th><th>Quem usa</th></tr></thead><tbody><tr><td>tipo</td><td>verificação de tipos (tópico 14)</td></tr><tr><td>categoria: variável, função, tipo, constante</td><td><code>x(3)</code> só vale se x é função</td></tr><tr><td>parâmetros e retorno, se for função</td><td>verificação de chamadas</td></tr><tr><td>linha da declaração</td><td>mensagens: "declarada antes na linha 3"</td></tr><tr><td>endereço ou deslocamento</td><td>geração de código (tópicos 17 e 19)</td></tr><tr><td>foi usada? foi alterada?</td><td>avisos e otimização</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>Depois de resolvido, o nó da árvore passa a apontar <strong>direto</strong> para essa ficha. As fases seguintes nunca mais procuram por nome. É por isso que o nome escolhido não influi na velocidade do programa compilado.</p>
+</div>
+</section>
+
+<section id="sutis" data-toc="Casos que confundem" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-puzzle-piece text-violet-400 mr-2"></i>Casos que confundem</h2>
+<div class="ah-prose">
+<h3>Onde começa o escopo</h3>
+<p>Em C, o escopo começa logo <strong>depois do nome</strong>, e não no início do bloco. Por isso <code>int x = x;</code> usa o novo <code>x</code>, ainda sem valor. É válido e quase sempre um erro.</p>
+<h3>Uso antes da declaração</h3>
+<p>Funções que se chamam mutuamente não podem estar, ambas, declaradas antes. C resolve com protótipos. Java, Go e a nossa Mini fazem <strong>duas passadas</strong>: a primeira registra as funções; a segunda analisa os corpos.</p>
+<h3><code>var</code> em JavaScript</h3>
+<p><code>var</code> tem escopo de <strong>função</strong>, e não de bloco, e a declaração "sobe" para o início. Um uso anterior dá <code>undefined</code> em vez de erro. <code>let</code> e <code>const</code>, de 2015, seguem a regra normal.</p>
+<h3>Escopo em Python</h3>
+<p>Atribuir a um nome dentro de uma função o torna <strong>local</strong> na função inteira. Por isso este código falha na linha do <code>print</code>:</p>
+</div>
+<pre class="ah-code my-4"><code>total = 10
+def soma():
+    print(total)      # UnboundLocalError: total é local por causa da linha seguinte
+    total = total + 1</code></pre>
+<div class="ah-prose">
+<p>A decisão é tomada <strong>ao compilar</strong> a função, e não ao executá-la. É a tabela de símbolos agindo.</p>
+</div>
+</section>
+
+<section id="dinamico" data-toc="Estático e dinâmico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-clock-rotate-left text-rose-400 mr-2"></i>Escopo estático e escopo dinâmico</h2>
+<pre class="ah-code my-4"><code>int x = 1;
+int f() { return x; }
+int g() { int x = 2; return f(); }</code></pre>
+<div class="ah-prose">
+<p>O que <code>g()</code> devolve?</p>
+<ul><li><strong>Escopo estático</strong> (ou léxico): vale o lugar em que <code>f</code> foi <strong>escrita</strong>. Ali, <code>x</code> é o global: devolve <strong>1</strong>. É a regra de C, Java, Python e quase todas.</li><li><strong>Escopo dinâmico</strong>: vale quem <strong>chamou</strong>. O <code>x</code> mais recente na pilha de chamadas é o de <code>g</code>: devolve <strong>2</strong>. Sobrevive em variáveis de ambiente do <em>shell</em> e em alguns dialetos de Lisp.</li></ul>
+<p>O estático venceu porque permite entender uma função lendo só o texto, e permite ao compilador resolver tudo antes de executar. As <em>closures</em> (uma função que leva consigo as variáveis do lugar onde nasceu) são consequência direta dele.</p>
+</div>
+</section>
+
+<section id="eficiencia" data-toc="Eficiência" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-gauge text-teal-400 mr-2"></i>Quando há muitos níveis</h2>
+<div class="ah-prose">
+<p>Percorrer a pilha é lento se há muitos níveis. Uma alternativa usa <strong>uma</strong> só tabela de espalhamento: cada nome aponta para uma lista de declarações, com a mais interna na frente. Buscar é olhar o primeiro da lista. Ao sair de um bloco, retira-se o primeiro de cada nome declarado nele.</p>
+</div>
+<div class="ah-callout ah-callout-ok my-4"><i class="fa-solid fa-circle-check mt-1" aria-hidden="true"></i><div><strong>Guarde isto.</strong> Nomes se resolvem <strong>uma vez</strong>, ao compilar. Erros de nome são os mais baratos de detectar, e por isso linguagens que só os acusam ao executar precisam de ferramentas à parte.</div></div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. O que este programa Mini imprime? <code>int x = 1; { x = 2; int x = 3; x = 4; } print(x);</code></summary><div><div class="ah-prose">
+<p>Imprime <strong>2</strong>. O primeiro <code>x = 2</code> ocorre antes da declaração interna, e a busca encontra o <code>x</code> externo. Depois de <code>int x = 3</code>, o nome passa a ser o interno, e <code>x = 4</code> altera o interno. Ao sair do bloco, resta o externo, com 2.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. <code>int f(int a) { int a = 2; return a; }</code> deve ser aceito?</summary><div><div class="ah-prose">
+<p>Depende da linguagem. Em C e Java é erro: os parâmetros e o corpo estão no <strong>mesmo</strong> escopo, e há duplicidade. Se a linguagem tratasse o corpo como um bloco interno, seria um sombreamento válido. O projetista decide, e a tabela implementa.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Como avisar sobre variáveis nunca usadas com a pilha de dicionários?</summary><div><div class="ah-prose">
+<p>Guarde em cada ficha um campo <code>usada = False</code>. Em <code>busca</code>, marque <code>True</code>. Em <code>fecha</code>, percorra o dicionário que vai sair e avise sobre as fichas ainda <code>False</code>, com a linha da declaração. É exatamente o que os compiladores fazem.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório, escreva um programa com três níveis de blocos e o mesmo nome em todos. Preveja, antes de avançar, a qual deles cada uso se refere.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Implemente a classe <code>Escopos</code> e acrescente o aviso de variável não usada.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Rode <code>python -m symtable arquivo.py</code> (Python 3.13 ou mais novo), ou use o módulo <code>symtable</code>, e veja a tabela de símbolos que o próprio Python constrói.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Escreva o programa das funções <code>f</code> e <code>g</code> em Bash e em Python. Explique a diferença entre os resultados.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Seções 1.6 e 2.7.</li>
+<li class="text-slate-300 leading-relaxed">NYSTROM, Robert. <em>Crafting Interpreters</em>. 2021. Capítulo 11: resolução de nomes e <em>closures</em>. <a class="ah-cita" href="https://craftinginterpreters.com/resolving-and-binding.html" target="_blank" rel="noopener">Leitura livre</a>.</li>
+<li class="text-slate-300 leading-relaxed">PYTHON SOFTWARE FOUNDATION. <em>symtable: access to the compiler's symbol tables</em>. <a class="ah-cita" href="https://docs.python.org/3/library/symtable.html" target="_blank" rel="noopener">Leitura livre</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Um nome é usado dentro de dois blocos aninhados e declarado em ambos. Qual declaração vale?</p>
+<button class="ah-quiz-opt">A externa, que veio primeiro</button>
+<button class="ah-quiz-opt">A do bloco mais interno que contém o uso</button>
+<button class="ah-quiz-opt">As duas, e é erro</button>
+<button class="ah-quiz-opt">A última escrita no arquivo</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">A busca vai do topo da pilha para baixo e para no primeiro que tiver o nome.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Por que a gramática não verifica se a variável foi declarada?</p>
+<button class="ah-quiz-opt">Por uma limitação do Bison</button>
+<button class="ah-quiz-opt">Porque deixaria a análise lenta</button>
+<button class="ah-quiz-opt">Porque isso depende do contexto, e gramáticas livres de contexto não o enxergam</button>
+<button class="ah-quiz-opt">Porque seria ambíguo</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Seria preciso comparar o nome usado com um nome visto antes, o que está além das linguagens livres de contexto.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Com escopo estático, o que determina o x usado dentro de uma função?</p>
+<button class="ah-quiz-opt">Quem chamou a função</button>
+<button class="ah-quiz-opt">O lugar do texto em que a função foi escrita</button>
+<button class="ah-quiz-opt">O último valor atribuído a qualquer x</button>
+<button class="ah-quiz-opt">A ordem de ligação</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Por isso o compilador consegue resolver o nome sem executar nada.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+CC.roteiro('lab-escopos', { controles: [{ id: 's', r: 'Programa em Mini', area: 12, v: 'int x = 1;\nint y = 5;\n{\n  int y = 2;\n  {\n    int x = 3;\n    print(x + y);\n  }\n  print(x + y);\n  z = 7;\n}\nprint(y);' }], quadros: function (v) {
+  var lx = CC.lex(v.s), p = CC.parse(lx.t), er = lx.erros.concat(p.erros); if (er.length) throw new Error('Linha ' + er[0].l + ': ' + er[0].m + '.');
+  var r = CC.checa(p.prog), ls = v.s.split('\n'), Q = [], pg = 0; if (r.log.length > 90) throw new Error('Use um programa menor.');
+  r.log.forEach(function (x) {
+    var t, on = -1, pe = null, E = x.esc;
+    if (x.ev === 'abre') t = 'Entra em <strong>' + LAB.esc(x.nome) + '</strong>: empilha uma tabela vazia.';
+    else if (x.ev === 'fecha') t = 'Sai de <strong>' + LAB.esc(x.nome) + '</strong>: desempilha a tabela. Os nomes dela deixam de existir.';
+    else if (x.ev === 'declara') { var fora = E.slice(0, -1).some(function (e) { return e.s.some(function (s) { return s.n === x.n; }); }); t = 'Declara <code>' + LAB.esc(x.n) + '</code> (' + x.tp + ') na tabela do topo.' + (fora ? ' Há outro <code>' + LAB.esc(x.n) + '</code> mais externo: fica <strong>sombreado</strong>.' : ''); on = E.length - 1; }
+    else if (x.em == null) t = 'Procura <code>' + LAB.esc(x.n) + '</code> em toda a pilha e não encontra: <strong>erro, não foi declarada</strong>.';
+    else { on = E.length - 1 - x.saltos; t = 'Usa <code>' + LAB.esc(x.n) + '</code>: ' + (x.saltos ? 'desce ' + x.saltos + ' nível(is) e encontra' : 'encontra logo no topo,') + ' em <strong>' + LAB.esc(x.em) + '</strong>.';
+      var qt = E.filter(function (e) { return e.s.some(function (s) { return s.n === x.n; }); }); if (qt.length > 1 && !pg) { pg++; pe = { q: 'Há ' + qt.length + ' variáveis chamadas ' + x.n + ' na pilha. A qual delas se refere o uso na linha ' + x.l + '?', ops: qt.map(function (e) { return 'a de ' + e.nome; }), c: qt.length - 1, e: 'A busca começa no topo e para na primeira.' }; } }
+    Q.push({ t: (x.l ? 'Linha ' + x.l + '. ' : '') + t, pa: pe, v: [CC.lado({ rot: 'Programa', cod: ls, em: x.l ? x.l - 1 : -1 }, CC.escopos(E, on, x.n))] });
+  });
+  Q.push({ t: r.erros.length ? '<strong>Fim, com ' + r.erros.length + ' erro(s):</strong> ' + r.erros.map(function (e) { return 'linha ' + e.l + ', ' + LAB.esc(e.m); }).join('; ') + '.' : '<strong>Fim.</strong> Todos os nomes foram resolvidos.', v: [{ rot: 'Programa', cod: ls }] });
+  return Q;
+} });
+})();
+</script>
+</body>
+</html>

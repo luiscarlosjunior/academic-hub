@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="hpc/04-openmp-memoria-compartilhada">
@@ -132,6 +133,44 @@ for (long i = 0; i &lt; N; i++)
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-orange-400 mr-2"></i>Dividir o trabalho sem criar fila</h2>
+<div class="ah-prose">
+<p>Uma região paralela termina quando a thread <strong>mais lenta</strong> termina. As outras esperam na barreira. Por isso o objetivo não é dar o mesmo número de iterações a cada thread, e sim o mesmo <strong>trabalho</strong>.</p>
+<h3>Quem paga a conta do agendamento</h3>
+<p><code>dynamic</code> equilibra, mas a cada bloco a thread consulta um contador compartilhado. Com iterações de 10 ns e blocos de 1, ela passa mais tempo na fila do que calculando. Regra prática: o bloco deve custar pelo menos algumas dezenas de microssegundos. <code>guided</code> começa com blocos grandes e vai diminuindo: pouca consulta no início, equilíbrio no fim.</p>
+<h3>Ferramentas para dados compartilhados, da mais barata à mais cara</h3>
+<p>1. <strong>Não compartilhar</strong>: cada thread tem a sua cópia, e junta-se no fim. É o que <code>reduction</code> faz. 2. <code>atomic</code>: protege <strong>uma</strong> operação simples. O processador tem instrução para isso. 3. <code>critical</code>: protege um trecho. Só uma thread por vez, com trava.</p>
+<p>Um <code>critical</code> dentro do laço quente torna o programa serial, com o custo extra das travas.</p>
+<h3>Por que a resposta muda com o número de threads?</h3>
+<p>Duas causas, e é preciso distingui-las. Se o resultado muda <strong>muito</strong> e de forma errática, há condição de corrida. Se muda no último dígito, é a ordem das somas em ponto flutuante: cada thread soma uma parte, e juntá-las em outra ordem arredonda de outro modo. A segunda é esperada. Compare com uma tolerância, nunca com <code>==</code>.</p>
+<h3>Mais threads que núcleos</h3>
+<p>Duas threads no mesmo núcleo (SMT) dividem as unidades de cálculo. Em código que já as ocupa, não há ganho. Se o gargalo é a banda de memória, poucas threads já a esgotam. Meça com 1, 2, 4, 8… e pare onde a curva achata.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Variável declarada fora da região é compartilhada por padrão. Use <code>default(none)</code>: o compilador passa a exigir que você declare cada uma, e o erro aparece antes de virar corrida.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: quem termina por último?" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-orange-400 mr-2"></i>Laboratório: quem termina por último?</h2>
+<div class="ah-prose">
+<p>Cada bloco é um grupo de iterações. Escolha o perfil de custo e a política e observe o tempo parado (o vazio no fim das raias).</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-orange-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Um laço percorre só o triângulo superior de uma matriz N × N com <code>schedule(static)</code> e 4 threads. Qual é o speedup?</summary><div><div class="ah-prose">
+<p>A primeira thread recebe o quarto inicial das linhas, que tem 1 − (3/4)² = 7/16 do trabalho. O speedup é 16/7 ≈ 2,3, e não 4. Use <code>static, 1</code> ou <code>guided</code>.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Oito threads incrementam <code>cont[id]</code>, e o programa fica mais lento que o serial. Não há corrida. O que houve?</summary><div><div class="ah-prose">
+<p>Falso compartilhamento: os oito contadores estão na mesma linha de cache, que viaja entre os núcleos a cada escrita. Use uma variável local e grave no vetor só ao final, ou <code>reduction</code>.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-5"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
   <div class="space-y-5">
@@ -170,5 +209,16 @@ for (long i = 0; i &lt; N; i++)
 
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js?v=tema3"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+LAB.sim('lab-tema',{controles:[{id:'p',r:'Custo das iterações',ops:[['u','todas iguais'],['t','crescente (matriz triangular)'],['i','irregular']],v:'t'},{id:'s',r:'schedule',ops:[['s','static'],['c','static, 1 (intercalado)'],['d','dynamic'],['g','guided']],v:'s'},{id:'k',r:'Tamanho do bloco (dynamic)',min:1,max:12,v:2},{id:'o',r:'Custo de pegar um bloco',min:0,max:5,passo:0.5,v:0.5}],saida:v=>{
+ const N=48,T=4,r=LAB.sorte(4),c=Array.from({length:N},(_,i)=>v.p==='u'?10:v.p==='t'?(i+1)*.41:r()<.15?45:4),fim=[0,0,0,0],R=[[],[],[],[]],cor=['on','info'];let q=0;
+ const poe=(t,a,b,o)=>{if(o){R[t].push([fim[t],fim[t]+o,'','bad']);fim[t]+=o}const d=c.slice(a,b).reduce((x,y)=>x+y,0);R[t].push([fim[t],fim[t]+d,b-a>1?a+'–'+(b-1):''+a,cor[q++%2]]);fim[t]+=d};
+ if(v.s==='s')for(let t=0;t<T;t++)poe(t,t*12,(t+1)*12,0);else if(v.s==='c')for(let i=0;i<N;i++)poe(i%T,i,i+1,0);else{let i=0;while(i<N){const t=fim.indexOf(Math.min(...fim)),k=v.s==='g'?Math.max(1,Math.ceil((N-i)/(2*T))):v.k;poe(t,i,Math.min(N,i+k),v.o);i+=k}}
+ const S=c.reduce((a,b)=>a+b),M=Math.max(...fim);return [{raias:Object.fromEntries(R.map((x,i)=>['thread '+i,x])),max:M,rot:'tempo → (em vermelho, o custo de pegar trabalho)'},LAB.cartoes([['tempo total',LAB.fmt(M,0)],['ideal',LAB.fmt(S/T,0)],['speedup com 4 threads',LAB.fmt(S/M,2),S/M>3.6?'ok':S/M>2.8?'warn':'bad']]),LAB.nota(v.p==='t'&&v.s==='s'?'A última thread recebeu as iterações mais caras. As outras três esperam por ela.':v.s==='d'&&v.o>=2&&v.k<3?'Equilibrado, mas o custo de buscar blocos pequenos pesa. Aumente o bloco.':S/M>3.6?'Boa divisão.':'Ainda sobra espera. Experimente outra política ou outro tamanho de bloco.',S/M>3.6?'ok':'warn')]}})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tradução dirigida pela sintaxe · Compiladores · AcademicHub</title>
+<meta name="description" content="Tradução dirigida pela sintaxe: atributos sintetizados e herdados, grafo de dependências, definições S-atribuídas e L-atribuídas, esquemas de tradução e implementação em analisadores LL e LR.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/12-traducao-dirigida-sintaxe">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-route text-fuchsia-400 mr-2"></i>A árvore está pronta. E agora?</h2>
+<div class="ah-prose">
+<p>A análise sintática diz <strong>como</strong> o programa se divide. Falta dizer <strong>o que cada parte vale</strong>: o resultado de uma conta, o tipo de uma expressão, o código que a executa. A técnica para tudo isso é uma só: associar <strong>atributos</strong> aos nós da árvore e <strong>regras</strong> às produções.</p>
+<p>Você já fez isso sem dar nome. No tópico 2, a linha <code>saida.append(op)</code> era uma regra presa a uma produção. No Bison, <code>$$ = $1 + $3</code> é outra. Aqui organizamos a ideia, porque em programas maiores surge uma pergunta difícil: <strong>em que ordem calcular?</strong></p>
+</div>
+</section>
+
+<section id="sintetizado" data-toc="Atributos que sobem" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-arrow-up text-sky-400 mr-2"></i>Atributos sintetizados: dos filhos para o pai</h2>
+<div class="ah-prose">
+<p>Um atributo é <strong>sintetizado</strong> quando o valor no nó depende só dos <strong>filhos</strong> (e do próprio nó). O valor de uma expressão é o exemplo perfeito:</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Produção</th><th>Regra</th></tr></thead><tbody><tr><td><code>E → E₁ + T</code></td><td><code>E.val = E₁.val + T.val</code></td></tr><tr><td><code>E → T</code></td><td><code>E.val = T.val</code></td></tr><tr><td><code>T → T₁ * F</code></td><td><code>T.val = T₁.val × F.val</code></td></tr><tr><td><code>T → F</code></td><td><code>T.val = F.val</code></td></tr><tr><td><code>F → ( E )</code></td><td><code>F.val = E.val</code></td></tr><tr><td><code>F → num</code></td><td><code>F.val = num.valor</code></td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>O índice em <code>E₁</code> distingue os dois E da mesma produção. Cada regra é local: ela só conhece os vizinhos imediatos.</p>
+<p>Uma definição que só usa atributos sintetizados se chama <strong>S-atribuída</strong>. A ordem é trivial: visite os filhos, depois o pai. É também a ordem em que um analisador ascendente cria os nós, e por isso o Bison calcula tudo durante a análise, sem nem guardar a árvore.</p>
+</div>
+</section>
+
+<section id="herdado" data-toc="Atributos que descem" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-arrow-down text-emerald-400 mr-2"></i>Atributos herdados: do pai e dos irmãos</h2>
+<div class="ah-prose">
+<p>Nem toda informação vem de baixo. Em <code>int a, b, c;</code>, o tipo está no início e quem precisa dele são os nomes, lá adiante. A informação tem de <strong>descer</strong> e <strong>andar para o lado</strong>.</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Produção</th><th>Regra</th></tr></thead><tbody><tr><td><code>D → T L ;</code></td><td><code>L.tipo = T.tipo</code> (do irmão da esquerda)</td></tr><tr><td><code>T → int</code></td><td><code>T.tipo = inteiro</code></td></tr><tr><td><code>T → float</code></td><td><code>T.tipo = real</code></td></tr><tr><td><code>L → id R</code></td><td><code>declara(id, L.tipo)</code>; <code>R.tipo = L.tipo</code></td></tr><tr><td><code>R → , id R₁</code></td><td><code>declara(id, R.tipo)</code>; <code>R₁.tipo = R.tipo</code></td></tr><tr><td><code>R → ε</code></td><td></td></tr></tbody></table></div>
+<div class="ah-prose">
+<p><code>tipo</code> em L e em R é <strong>herdado</strong>: vem do pai ou de um irmão.</p>
+</div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> Sintetizado é relatório: o funcionário entrega ao chefe. Herdado é ordem de serviço: o chefe passa ao funcionário, ou um colega entrega ao seguinte.</div></div>
+<div class="ah-prose">
+<h3>O caso que todos erram: a subtração em LL</h3>
+<p>Ao eliminar a recursão à esquerda (tópico 5), a árvore de <code>9 - 5 - 2</code> passou a pender para a direita. Se cada <code>E'</code> só sintetizasse, a conta seria 9 - (5 - 2) = 6. A solução é levar o <strong>acumulado</strong> para dentro de <code>E'</code> por um atributo herdado:</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Produção</th><th>Regra</th></tr></thead><tbody><tr><td><code>E → T E'</code></td><td><code>E'.her = T.val</code>; <code>E.val = E'.sin</code></td></tr><tr><td><code>E' → - T E'₁</code></td><td><code>E'₁.her = E'.her - T.val</code>; <code>E'.sin = E'₁.sin</code></td></tr><tr><td><code>E' → ε</code></td><td><code>E'.sin = E'.her</code></td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>Leia assim: <code>her</code> é "o que já foi calculado à minha esquerda". Cada <code>E'</code> faz a <strong>sua</strong> conta e passa adiante. No fim da lista, o <code>ε</code> devolve o resultado, que sobe sem mudar.</p>
+</div>
+<div id="lab-atributos" class="my-4"></div>
+</section>
+
+<section id="ordem" data-toc="A ordem de cálculo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-arrow-down-1-9 text-amber-400 mr-2"></i>Em que ordem calcular</h2>
+<div class="ah-prose">
+<p>Desenhe uma seta de cada atributo para os que dependem dele: é o <strong>grafo de dependências</strong>. Uma ordem de cálculo é uma <strong>ordenação topológica</strong> desse grafo. Se houver ciclo (<code>A.x</code> precisa de <code>B.y</code>, que precisa de <code>A.x</code>), não há ordem possível.</p>
+<p>Analisar ciclos em geral é caro. Na prática, usam-se duas classes em que a ordem é garantida:</p>
+<ul><li><strong>S-atribuída</strong>: só sintetizados. Ordem: filhos antes do pai. Combina com análise <strong>LR</strong>.</li><li><strong>L-atribuída</strong>: um herdado pode depender do pai e dos irmãos <strong>à esquerda</strong>, e nunca dos da direita. Ordem: uma só passada, da esquerda para a direita. Combina com análise <strong>LL</strong>.</li></ul>
+<p>Toda definição S-atribuída é também L-atribuída. O "L" vem de <em>left</em>.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Teste rápido: se a regra de um herdado cita um irmão à <strong>direita</strong>, não é L-atribuída. Exemplo: em Pascal antigo, <code>var a, b : integer</code> põe o tipo no fim. Ou se guarda a lista de nomes para preencher depois, ou se muda a gramática.</div></div>
+</section>
+
+<section id="implementa" data-toc="Como vira código" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-code text-violet-400 mr-2"></i>Como isso vira código</h2>
+<div class="ah-prose">
+<p>No descendente recursivo, a correspondência é direta:</p>
+<p>&gt; <strong>Herdado é parâmetro. Sintetizado é valor de retorno.</strong></p>
+</div>
+<pre class="ah-code my-4"><code>def E():
+    return E_linha(T())                 # E'.her = T.val
+
+def E_linha(her):                       # parâmetro: herdado
+    if olha() == '-':
+        come('-')
+        return E_linha(her - T())       # E'₁.her = her - T.val
+    return her                          # E' → ε: sin = her</code></pre>
+<div class="ah-prose">
+<p>Olhe bem: a chamada de <code>E_linha</code> é a última ação da função. É recursão de cauda, e trocá-la por um laço dá exatamente o <code>while</code> do tópico 2. Tudo se encaixa.</p>
+<p>Em um analisador LR, cada posição da pilha guarda também o atributo. Na redução, os valores do lado direito saem, a regra roda e o novo valor entra. São os <code>$1</code>, <code>$2</code> e <code>$$</code> do Bison.</p>
+<h3>Esquemas de tradução</h3>
+<p>Quando as ações têm efeito (imprimir, declarar), a <strong>posição</strong> dentro da produção importa. Escreve-se a ação entre chaves, no ponto em que deve rodar:</p>
+</div>
+<pre class="ah-code my-4"><code>D → T { L.tipo = T.tipo } L ;
+E → E + T { print('+') }</code></pre>
+<div class="ah-prose">
+<p>A regra de ouro: a ação que calcula um herdado de X vem <strong>imediatamente antes</strong> de X; a que calcula o sintetizado do pai vem <strong>no fim</strong>.</p>
+</div>
+</section>
+
+<section id="arvore" data-toc="Construindo a árvore abstrata" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-tree text-rose-400 mr-2"></i>O uso mais comum: construir a árvore abstrata</h2>
+<div class="ah-prose">
+<p>A árvore da gramática (concreta) é cheia de detalhes: parênteses, <code>E'</code>, cadeias <code>E → T → F</code>. As fases seguintes querem só o essencial, a <strong>árvore sintática abstrata</strong> (AST). Ela é apenas mais um atributo sintetizado:</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Produção</th><th>Regra</th></tr></thead><tbody><tr><td><code>E → E₁ + T</code></td><td><code>E.no = No('+', E₁.no, T.no)</code></td></tr><tr><td><code>E → T</code></td><td><code>E.no = T.no</code></td></tr><tr><td><code>F → ( E )</code></td><td><code>F.no = E.no</code> (o parêntese some)</td></tr><tr><td><code>F → num</code></td><td><code>F.no = Folha(num.valor)</code></td></tr></tbody></table></div>
+<div id="lab-concreta" class="my-4"></div>
+<div class="ah-callout ah-callout-ok my-4"><i class="fa-solid fa-circle-check mt-1" aria-hidden="true"></i><div><strong>Guarde isto.</strong> Quase todo compilador moderno usa a tradução dirigida só para <strong>construir a AST</strong>. Depois, cada fase (nomes, tipos, código) percorre a AST com as suas próprias funções. A separação deixa cada fase pequena.</div></div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Com as regras da subtração em LL, calcule todos os <code>her</code> e <code>sin</code> para <code>9 - 5 - 2</code>.</summary><div><div class="ah-prose">
+<ol><li><code>T.val = 9</code>, então o primeiro <code>E'.her = 9</code>.</li><li>Lê <code>- 5</code>: o segundo <code>E'.her = 9 - 5 = 4</code>.</li><li>Lê <code>- 2</code>: o terceiro <code>E'.her = 4 - 2 = 2</code>.</li><li><code>E' → ε</code>: <code>sin = her = 2</code>. O 2 sobe pelos três <code>E'</code> até <code>E.val = 2</code>.</li></ol>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Classifique como S-atribuída, L-atribuída ou nenhuma: (a) <code>A → B C { A.s = B.s + C.s }</code>; (b) <code>A → B C { C.h = B.s }</code>; (c) <code>A → B C { B.h = C.s }</code>.</summary><div><div class="ah-prose">
+<p>(a) <strong>S-atribuída</strong> (logo, também L): só sobe. (b) <strong>L-atribuída</strong>: C herda do irmão à esquerda. (c) <strong>Nenhuma</strong>: B depende do irmão à direita. Não dá para calcular em uma passada da esquerda para a direita.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Escreva regras que calculem o valor de um número binário com fração, como <code>101.01</code> = 5,25. Gramática: <code>N → L . L</code>, <code>L → L B | B</code>, <code>B → 0 | 1</code>.</summary><div><div class="ah-prose">
+<p>Só com sintetizados, usando valor e comprimento:</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Produção</th><th>Regra</th></tr></thead><tbody><tr><td><code>N → L₁ . L₂</code></td><td><code>N.v = L₁.v + L₂.v / 2^(L₂.n)</code></td></tr><tr><td><code>L → L₁ B</code></td><td><code>L.v = 2 × L₁.v + B.v</code>; <code>L.n = L₁.n + 1</code></td></tr><tr><td><code>L → B</code></td><td><code>L.v = B.v</code>; <code>L.n = 1</code></td></tr></tbody></table></div>
+<div class="ah-prose">
+<p><code>101</code> vale 5; <code>01</code> vale 1 com comprimento 2: 1/4. Total: 5,25. O atributo <code>n</code> é o truque: guardar um dado a mais evita um herdado.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório, compare <code>9 - 5 - 2</code> nas duas gramáticas e escreva em que nó cada subtração acontece.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Altere o código em Python para que <code>E</code> e <code>E_linha</code> devolvam a AST em vez do valor.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Desenhe o grafo de dependências de <code>float a, b, c;</code> e numere uma ordem de cálculo válida.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Escreva um esquema de tradução que converta infixa em <strong>prefixa</strong>. Dá para fazer imprimindo durante uma análise LR? Por quê?</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Capítulo 5, seções 5.1 a 5.5.</li>
+<li class="text-slate-300 leading-relaxed">KNUTH, Donald E. Semantics of Context-Free Languages. <em>Mathematical Systems Theory</em>, v. 2, n. 2, p. 127-145, 1968. Origem dos atributos; o exercício do número binário é dele. <a class="ah-cita" href="https://doi.org/10.1007/BF01692511" target="_blank" rel="noopener">doi.org/10.1007/BF01692511</a>.</li>
+<li class="text-slate-300 leading-relaxed">NYSTROM, Robert. <em>Crafting Interpreters</em>. 2021. Capítulo 5: árvores e o padrão Visitor. <a class="ah-cita" href="https://craftinginterpreters.com/representing-code.html" target="_blank" rel="noopener">Leitura livre</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">No descendente recursivo, um atributo herdado vira o quê?</p>
+<button class="ah-quiz-opt">O valor de retorno da função</button>
+<button class="ah-quiz-opt">Um parâmetro da função</button>
+<button class="ah-quiz-opt">Uma variável global</button>
+<button class="ah-quiz-opt">Uma produção vazia</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Herdado vem do contexto, antes de analisar o nó: é parâmetro. O sintetizado sai pronto no fim: é retorno.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Por que E' precisa de um atributo herdado na gramática LL da subtração?</p>
+<button class="ah-quiz-opt">Porque E' pode ser vazio</button>
+<button class="ah-quiz-opt">Para economizar memória</button>
+<button class="ah-quiz-opt">Para levar o acumulado da esquerda e manter a associatividade à esquerda</button>
+<button class="ah-quiz-opt">Porque a subtração não é comutativa na gramática</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">A árvore pende para a direita. Sem receber o acumulado, a conta da direita seria feita antes.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="3">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Qual regra impede que uma definição seja L-atribuída?</p>
+<button class="ah-quiz-opt">A.s = B.s + C.s, em A → B C</button>
+<button class="ah-quiz-opt">C.h = B.s, em A → B C</button>
+<button class="ah-quiz-opt">B.h = A.h, em A → B C</button>
+<button class="ah-quiz-opt">B.h = C.s, em A → B C</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">B herdaria de um irmão à direita, que ainda não foi visitado.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+var GLR = 'E -> E + T | E - T | T\nT -> T * F | F\nF -> ( E ) | num', GLL = "E -> T E'\nE' -> + T E' | - T E' | ε\nT -> F T'\nT' -> * F T' | ε\nF -> ( E ) | num";
+var copia = function (n, at) { return { r: n.r, s: n.txt, e: n === at ? 'on' : n.txt ? 'ok' : '', f: n.f.map(function (x) { return copia(x, at); }) }; };
+var conta = function (o, a, b) { return o === '+' ? a + b : o === '-' ? a - b : a * b; };
+CC.roteiro('lab-atributos', { controles: [{ id: 'e', r: 'Expressão com + - * ( )', texto: true, v: '9 - 5 - 2' }, { id: 'g', r: 'Gramática', ops: [['ll', 'LL: com herdados (her e sin)'], ['lr', 'LR: só sintetizados (val)']], v: 'll' }], quadros: function (v) {
+  var g = CC.gram(v.g === 'll' ? GLL : GLR), toks = CC.tokens(g, v.e), N = (v.e.match(/\d+(\.\d+)?/g) || []).map(Number), k = 0, Q = []; if (toks.length > 15) throw new Error('Use até 15 símbolos.');
+  var R = v.g === 'll' ? CC.parseLL(g, toks) : CC.parseLR(CC.lr(g, 'SLR'), toks); if (!R.ok) throw new Error('Expressão inválida.');
+  var raiz = R.arvore, q = function (t, no, p) { Q.push({ t: t, pa: p, v: [CC.arvore(copia(raiz, no), { dy: 54 })] }); };
+  q('A árvore está pronta e sem atributos. ' + (v.g === 'll' ? 'Uma passada da esquerda para a direita calcula tudo.' : 'Basta calcular cada nó depois dos filhos.'), null);
+  var folha = function (n) { n.val = N[k++]; n.txt = String(n.val); return n.val; };
+  if (v.g === 'lr') {
+    (function f(n) { if (n.r === 'num') { folha(n); return; } n.f.forEach(f); if (!n.f.length) return; var c = n.f; n.val = c.length === 1 ? c[0].val : c[0].r === '(' ? c[1].val : conta(c[1].r, c[0].val, c[2].val); n.txt = 'val=' + n.val;
+      if (c.length === 3 && c[0].r !== '(') q('<code>' + n.r + '.val = ' + c[0].val + ' ' + c[1].r + ' ' + c[2].val + ' = ' + n.val + '</code>. Os dois filhos já tinham valor.', n); else if (c.length === 3) q('O parêntese só repassa: <code>' + n.r + '.val = ' + n.val + '</code>.', n); else if (c[0].r === 'num') q('<code>' + n.r + '.val = ' + n.val + '</code>, vindo do lexema.', n); })(raiz);
+  } else {
+    var resto = function (n, her) { n.txt = 'her=' + her; var c = n.f, pe = null; if (c.length === 1) { n.val = her; n.txt = 'her=' + her + ' sin=' + her; q('<code>' + n.r + ' → ε</code>: acabou a lista. <strong>O herdado vira sintetizado</strong>: sin = ' + her + '.', n); return her; }
+      q('<code>' + n.r + '.her = ' + her + '</code>: é tudo o que já foi calculado à esquerda.', n); var d = (c[1].r === 'T' ? T : F)(c[1]), r = conta(c[0].r, her, d);
+      if (!R.pg && c[0].r === '-') { R.pg = 1; pe = { q: 'her = ' + her + ' e o operando é ' + d + '. O que passar ao próximo ' + n.r + '?', ops: [String(d), String(r), String(d - her)], c: 1, e: 'her − T.val: o acumulado da esquerda menos o novo operando.' }; if (pe.ops[0] === pe.ops[1] || pe.ops[1] === pe.ops[2]) pe = null; }
+      q('Faz a <strong>sua</strong> conta: ' + her + ' ' + c[0].r + ' ' + d + ' = ' + r + ', e passa o resultado ao próximo ' + n.r + '.', n, pe); n.val = resto(c[2], r); n.txt = 'her=' + her + ' sin=' + n.val; return n.val; };
+    var F = function (n) { if (n.f[0].r === 'num') n.val = folha(n.f[0]); else n.val = E(n.f[1]); n.txt = 'val=' + n.val; q('<code>F.val = ' + n.val + '</code>.', n); return n.val; };
+    var T = function (n) { var a = F(n.f[0]); n.val = resto(n.f[1], a); n.txt = 'val=' + n.val; q('<code>T.val = ' + n.val + '</code>, que é o sin de T\'.', n); return n.val; };
+    var E = function (n) { var a = T(n.f[0]); n.val = resto(n.f[1], a); n.txt = 'val=' + n.val; q('O resultado subiu sem mudar: <code>E.val = ' + n.val + '</code>.', n); return n.val; };
+    E(raiz);
+  }
+  q('<strong>Valor da expressão: ' + raiz.val + '.</strong>', raiz); return Q;
+} });
+CC.sim('lab-concreta', { controles: [{ id: 'e', r: 'Expressão', texto: true, v: '(2 + 3) * 4' }], saida: function (v) {
+  var g = CC.gram(GLR), N = v.e.match(/\d+(\.\d+)?/g) || [], k = 0, R = CC.parseLR(CC.lr(g, 'SLR'), CC.tokens(g, v.e)); if (!R.ok) throw new Error('Expressão inválida.');
+  var c1 = 0, c2 = 0, con = function (n) { c1++; return { r: n.r === 'num' ? N[k++] : n.r, f: n.f.map(con) }; }, con1 = con(R.arvore); k = 0;
+  var ab = function (n) { if (n.r === 'num') { c2++; return { r: N[k++], e: 'ok', f: [] }; } if (n.f.length === 1) return ab(n.f[0]); if (n.f[0].r === '(') return ab(n.f[1]); c2++; var a = ab(n.f[0]); return { r: n.f[1].r, e: 'on', f: [a, ab(n.f[2])] }; }, abs = ab(R.arvore);
+  return [CC.lado({ rot: 'Concreta: ' + c1 + ' nós' }, { rot: 'Abstrata: ' + c2 + ' nós' }), CC.lado(CC.arvore(con1, { dy: 44 }), CC.arvore(abs)), LAB.nota('Os parênteses não existem na árvore abstrata. Eles já cumpriram o papel: decidir quem fica embaixo de quem.')];
+} });
+})();
+</script>
+</body>
+</html>

@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗄️</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="sqlite/13-crud-python">
@@ -242,6 +243,46 @@ if __name__ == &quot;__main__&quot;:
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-sky-400 mr-2"></i>Por que separar o SQL do resto</h2>
+<div class="ah-prose">
+<p>A classe de repositório não existe por estética. Ela responde a uma pergunta: <strong>o que muda junto?</strong> Trocar o texto de um botão não deve tocar em SQL. Mudar uma coluna não deve tocar em tela. Com uma fronteira entre os dois, cada mudança fica de um lado só.</p>
+</div>
+<pre class="ah-code my-4"><code>interface  -&gt;  regra de negócio  -&gt;  repositório  -&gt;  banco
+ (mostra)        (decide)             (traduz)        (garante)</code></pre>
+<div class="ah-prose">
+<p>A regra "cliente com atraso não pega outro livro" é decisão, e fica no meio. "Como descobrir os atrasos" é tradução, e fica no repositório. O teste prático: a regra pode ser testada com um repositório <strong>falso</strong>, feito de um dicionário, sem banco algum?</p>
+<h3>Erros também precisam de tradução</h3>
+<p><code>sqlite3.IntegrityError: UNIQUE constraint failed: livro.isbn</code> não deve chegar à tela. O repositório captura e lança <code>IsbnRepetido</code>, que tem sentido no domínio. Assim, a interface não sabe que existe SQLite.</p>
+<h3>Quem controla a transação?</h3>
+<p>Se cada método do repositório confirma sozinho, não há como unir dois em uma operação. Quem sabe o que precisa acontecer junto é a regra de negócio. Por isso, em sistemas maiores, ela abre a transação e passa a conexão aos repositórios.</p>
+<h3>O problema N + 1</h3>
+<p>Listar 100 empréstimos e, para cada um, buscar o livro gera 101 consultas. Em memória não se nota; com um banco em rede, são 101 viagens. A solução é um JOIN, ou uma segunda consulta com <code>IN (...)</code>. Ferramentas de ORM produzem esse padrão sem avisar: ligue o registro de SQL e conte.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Não esconda o SQL a ponto de não saber o que roda. Uma boa camada deixa a consulta legível em um só lugar.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: uma consulta ou cento e uma?" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-sky-400 mr-2"></i>Laboratório: uma consulta ou cento e uma?</h2>
+<div class="ah-prose">
+<p>Ajuste a quantidade de registros e a latência de rede e compare as duas formas de buscar.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-sky-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Onde colocar "multa de R$ 2 por dia de atraso"?</summary><div><div class="ah-prose">
+<p>Na regra de negócio, como função pura: recebe as datas e devolve o valor. Pode ser testada sem banco. O repositório só fornece as datas e guarda o resultado.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. O teste do repositório usa um objeto falso no lugar do SQLite. O que ele deixa de testar?</summary><div><div class="ah-prose">
+<p>O próprio SQL, as restrições e as conversões de tipo, que são a razão de o repositório existir. Teste repositórios com um SQLite em memória, que é rápido e real. Use o falso para testar a regra de negócio.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="exercicios" data-toc="Exercícios" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-3"><i class="fa-solid fa-python text-sky-400 mr-2"></i>Exercícios</h2>
   <div class="ah-prose">
@@ -275,5 +316,14 @@ if __name__ == &quot;__main__&quot;:
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+LAB.sim('lab-tema',{controles:[{id:'n',r:'Empréstimos na tela',min:1,max:500,v:100},{id:'l',r:'Ida e volta até o banco',min:0,max:40,passo:0.5,v:5,u:' ms'},{id:'e',r:'Execução de cada consulta',min:0.05,max:3,passo:0.05,v:0.2,u:' ms'}],saida:v=>{
+ const a=(v.n+1)*(v.l+v.e),b=v.l+v.e+v.n*0.004,c=2*(v.l+v.e)+v.n*0.004,f=x=>LAB.fmt(x,1)+' ms';
+ return [{cod:['for e in listar_emprestimos():        # 1 consulta','    livro = buscar_livro(e.livro_id)    # + '+v.n+' consultas']},LAB.barras([['N + 1',a,'bad',f(a)],['duas consultas (IN)',c,'info',f(c)],['um JOIN',b,'ok',f(b)]]),LAB.nota('O laço faz <strong>'+(v.n+1)+'</strong> viagens. '+(a>300?'O usuário já percebe a espera.':'Ainda não incomoda, mas cresce com a lista.')+' Com latência zero, como no SQLite embutido, a diferença encolhe muito: por isso o defeito passa nos testes locais.',a>300?'bad':'warn')]}})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

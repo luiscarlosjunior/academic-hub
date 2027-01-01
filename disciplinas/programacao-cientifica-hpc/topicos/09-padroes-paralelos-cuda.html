@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="hpc/09-padroes-paralelos-cuda">
@@ -122,6 +123,50 @@ if (tid == 0) parcial[blockIdx.x] = cache[0];</code></pre>
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-orange-400 mr-2"></i>Padrões: pensar em blocos de montar</h2>
+<div class="ah-prose">
+<p>Quem programa em paralelo raramente inventa: reconhece o padrão. A primeira pergunta diante de um laço é "<strong>de que iterações esta depende?</strong>".</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Dependência</th><th>Padrão</th><th>Exemplo</th></tr></thead><tbody><tr><td>nenhuma</td><td>mapa</td><td>brilho de cada pixel</td></tr><tr><td>dos vizinhos, no passo anterior</td><td>stencil</td><td>difusão de calor</td></tr><tr><td>de todas, para um valor só</td><td>redução</td><td>soma, máximo</td></tr><tr><td>de todas as anteriores</td><td>scan</td><td>saldo acumulado</td></tr><tr><td>destino decidido pelo dado</td><td>dispersão, histograma</td><td>contagem por faixa</td></tr></tbody></table></div>
+<div class="ah-prose">
+<h3>Para que serve o scan</h3>
+<p>O saldo acumulado parece serial por natureza: cada valor depende do anterior. Mas o scan o calcula em <code>log₂ n</code> passos. Sua aplicação mais bonita é a <strong>compactação</strong>: manter só os elementos que passam em um teste. Cada thread calcula 1 (fica) ou 0 (sai). O scan exclusivo desses bits diz a cada sobrevivente <strong>em que posição escrever</strong>, sem que nenhuma thread precise falar com outra.</p>
+</div>
+<pre class="ah-code my-4"><code>dados   3  8  1  9  4       manter os maiores que 3
+teste   0  1  0  1  1
+scan    0  0  1  1  2       posição de escrita
+saída   8  9  4</code></pre>
+<div class="ah-prose">
+<h3>Trabalho e profundidade</h3>
+<p>O scan de Hillis e Steele faz <code>log₂ n</code> passos, mas cerca de <code>n · log₂ n</code> somas. O de Blelloch faz o dobro de passos e só cerca de <code>2n</code> somas. Com threads de sobra, o primeiro termina antes; com n muito maior que o número de threads, o segundo. Avaliar um algoritmo paralelo exige as duas medidas.</p>
+<h3>Histograma sem fila</h3>
+<p>Se muitos elementos caem no mesmo bin, os incrementos atômicos fazem fila. A saída: um histograma por bloco na memória compartilhada e, no final, uma redução. É a mesma ideia de <code>reduction</code> no OpenMP.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Não escreva esses padrões à mão em produção. Bibliotecas como Thrust e CUB têm versões muito melhores. Aprenda-os para saber <strong>qual</strong> pedir.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: scan de Hillis e Steele, passo a passo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-orange-400 mr-2"></i>Laboratório: scan de Hillis e Steele, passo a passo</h2>
+<div class="ah-prose">
+<p>Oito elementos, três passos. Em cada um, todas as posições somam ao mesmo tempo o valor que está a uma distância que dobra.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-orange-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Use o scan para remover os zeros de [5, 0, 2, 0, 0, 7].</summary><div><div class="ah-prose">
+<p>Teste: 1 0 1 0 0 1. Scan exclusivo: 0 1 1 2 2 2. O 5 vai para a posição 0, o 2 para a 1 e o 7 para a 2. O total de sobreviventes é o último scan mais o último teste: 2 + 1 = 3.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Média pode ser calculada por redução? E mediana?</summary><div><div class="ah-prose">
+<p>Média, sim: reduza o par (soma, contagem), cuja combinação é associativa. Não reduza "médias de médias". Mediana, não: não há um resumo de tamanho fixo que se combine. É preciso ordenar, usar seleção ou aproximar com um histograma.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-5"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
   <div class="space-y-5">
@@ -160,5 +205,14 @@ if (tid == 0) parcial[blockIdx.x] = cache[0];</code></pre>
 
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js?v=tema3"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+const x=[3,1,7,0,4,1,6,3],Q=[{t:'Queremos a soma acumulada de cada posição. Em série, seriam 7 somas, uma após a outra.',v:{rot:'entrada',caixas:x.map(a=>[a,''])},p:{q:'Quantos passos paralelos bastam para 8 elementos?',ops:['7','3','1'],c:1,e:'A distância dobra a cada passo: 1, 2, 4. São log₂ 8 = 3.'}}];let a=x.slice(),soma=0;
+[1,2,4].forEach((d,k)=>{const b=a.map((y,i)=>i>=d?y+a[i-d]:y);soma+=8-d;Q.push({t:`Passo ${k+1}: cada posição i ≥ ${d} soma o valor da posição i − ${d}. As ${d} primeiras já estão prontas.`,v:[{rot:'antes',caixas:a.map(y=>[y,''])},{rot:'depois (distância '+d+')',caixas:b.map((y,i)=>[y,i<d?'ok':'on'])},LAB.nota('Cada valor agora soma até '+2*d+' elementos da entrada. Somas feitas até aqui: '+soma+'.')],p:k===1?{q:'Por que o kernel precisa de dois vetores (entrada e saída) em cada passo?',ops:['Para economizar memória','Porque uma thread poderia ler um valor já atualizado por outra','Não precisa'],c:1,e:'Todas leem e escrevem ao mesmo tempo. Com um só vetor, haveria corrida.'}:undefined});a=b});
+Q.push({t:'Pronto: 3 passos, '+soma+' somas. A versão em série faz 7 somas. <strong>Menos tempo, mais trabalho</strong>: é a troca típica do paralelismo.',v:[{rot:'entrada',caixas:x.map(y=>[y,''])},{rot:'soma acumulada',caixas:a.map(y=>[y,'ok'])}]});LAB.passos('lab-tema',Q)})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

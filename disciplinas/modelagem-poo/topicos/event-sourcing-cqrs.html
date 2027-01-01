@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎓</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="poo/event-sourcing-cqrs">
@@ -341,6 +342,48 @@ public class Main {
 </code></pre></details>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-emerald-400 mr-2"></i>O extrato, e não só o saldo</h2>
+<div class="ah-prose">
+<p>Seu banco não guarda apenas o saldo: guarda os <strong>lançamentos</strong>. O saldo é uma conta feita sobre eles. Se alguém discorda, olha-se o extrato. Event sourcing aplica essa ideia, antiga na contabilidade, a qualquer parte do sistema.</p>
+</div>
+<pre class="ah-code my-4"><code>estado = eventos.reduce(aplicar, estadoInicial)</code></pre>
+<div class="ah-prose">
+<h3>Comando não é evento</h3>
+<p>Um <strong>comando</strong> pede e pode ser recusado: <code>Sacar(200)</code>. Um <strong>evento</strong> informa o que já ocorreu e não se discute: <code>SaqueRealizado(200)</code>. A validação acontece entre os dois. Ao <strong>reproduzir</strong> eventos antigos, não se valida de novo: aquilo aconteceu, mesmo que a regra de hoje fosse outra. Reproduzir também não pode ter efeitos colaterais, como reenviar e-mails.</p>
+<h3>Errou? Não apague</h3>
+<p>Eventos não são alterados. Um lançamento errado se corrige com outro, de estorno, como no extrato. A história mostra o erro <strong>e</strong> a correção.</p>
+<h3>Fotografias</h3>
+<p>Com cem mil eventos, reconstruir do zero demora. Guarde, de tempos em tempos, o estado calculado até o evento n, e reproduza só os seguintes. A fotografia é descartável: pode ser refeita a qualquer momento.</p>
+<h3>Leitura separada</h3>
+<p>O log é ótimo para escrever e péssimo para consultar. Projeções montam tabelas prontas para cada tela. Precisa de um relatório novo? Crie a projeção e reproduza <strong>todo o passado</strong> nela. Em um sistema comum, a informação que ninguém guardou está perdida.</p>
+<h3>Quando não usar</h3>
+<p>Cadastros simples, equipes sem experiência, sistemas em que ninguém pergunta "como chegamos aqui?". O custo é permanente: eventos antigos precisam ser lidos para sempre, e mudar o formato deles exige conversores.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Dados pessoais em log imutável conflitam com o direito de eliminação da LGPD. Guarde-os fora do evento, ou cifrados com uma chave por pessoa que possa ser destruída.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: viagem no tempo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-emerald-400 mr-2"></i>Laboratório: viagem no tempo</h2>
+<div class="ah-prose">
+<p>Mova o cursor pelo log e veja o estado e as projeções naquele momento. Depois, escolha a fotografia e conte quantos eventos precisam ser reproduzidos.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. O evento <code>PedidoCriado</code> ganhou o campo <code>canal</code>. Há dois milhões de eventos antigos sem ele. O que fazer?</summary><div><div class="ah-prose">
+<p>Não altere os antigos. Ao ler, um conversor (<em>upcaster</em>) completa o campo com um valor honesto, como "desconhecido", e não com o palpite "site". As demais partes do código veem só a versão nova.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. O usuário altera o endereço, a tela recarrega e mostra o antigo. O que houve, e como tratar?</summary><div><div class="ah-prose">
+<p>A projeção ainda não consumiu o evento. Opções: mostrar na tela o valor que o próprio usuário enviou; esperar a projeção chegar à versão do evento gravado; ou ler do agregado nessa tela. Recarregar "até dar certo" não é solução.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="exercicios" data-toc="Exercícios" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-3"><i class="fa-solid fa-timeline text-fuchsia-400 mr-2"></i>Exercícios</h2>
   <div class="ah-prose">
@@ -374,5 +417,14 @@ public class Main {
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js?v=tema3"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+const Ev=[['ContaAberta',0,'Ana'],['DepositoFeito',500],['CompraFeita',-120,'mercado'],['CompraFeita',-80,'transporte'],['DepositoFeito',300],['CompraFeita',-200,'mercado'],['CompraEstornada',120,'mercado'],['CompraFeita',-60,'lazer'],['DepositoFeito',100],['CompraFeita',-90,'transporte']];LAB.sim('lab-tema',{controles:[{id:'n',r:'Ler o log até o evento',min:1,max:10,v:10},{id:'f',r:'Fotografia a cada',ops:[[0,'nunca'],[3,'3 eventos'],[5,'5 eventos']],v:0},{id:'p',r:'Projeção',ops:[['s','saldo'],['c','gasto por categoria'],['m','maior saldo já atingido']],v:'s'}],saida:v=>{
+ const f=+v.f,b=f?Math.floor(v.n/f)*f:0,E=Ev.slice(0,v.n);let s=0,mx=0;const ac=E.map(e=>{s+=e[1];mx=Math.max(mx,s);return s}),cat={};E.forEach(e=>{if(e[2]&&e[0]!=='ContaAberta')cat[e[2]]=(cat[e[2]]||0)-e[1]});
+ return [{tab:{c:['nº','evento','valor','saldo após','reproduzido agora?'],l:Ev.map((e,i)=>[i+1,e[0]+(e[2]?' ('+e[2]+')':''),e[1]||'—',i<v.n?ac[i]:'',i>=v.n?'':i<b?'não, está na fotografia':'sim']),on:v.n-1,off:Ev.map((_,i)=>i>=v.n?i:-1).filter(i=>i>=0)}},v.p==='c'?(Object.keys(cat).length?LAB.barras(Object.entries(cat).map(([k,x])=>[k,x,'on','R$ '+x]),400):LAB.nota('Ainda não há compras.')):LAB.cartoes([[v.p==='s'?'saldo':'maior saldo','R$ '+(v.p==='s'?s:mx),'ok']]),LAB.nota('Eventos reproduzidos: <strong>'+(v.n-b)+'</strong>'+(b?', a partir da fotografia do evento '+b:'')+'. '+(v.p==='m'?'Esta projeção foi pensada depois. Como o log guarda tudo, ela vale também para o passado. Com só o saldo atual, seria impossível.':v.p==='c'&&v.n>=7?'Repare no estorno: a compra de 120 continua no log, e o total por categoria a desconta.':''))]}})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

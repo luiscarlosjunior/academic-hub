@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="hpc/11-ocupacao-streams-cuda">
@@ -126,6 +127,40 @@ for (int f = 0; f &lt; fatias; f++) {
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-orange-400 mr-2"></i>Encontrar o que está parado</h2>
+<div class="ah-prose">
+<p>Uma GPU ocupada não é sinônimo de GPU rápida, mas uma GPU parada é certeza de desperdício. Há três formas de ficar parada, e cada uma tem um sintoma.</p>
+<p><strong>1. Esperando memória, com poucos warps.</strong> Se cada leitura leva 400 ciclos e cada warp trabalha 20 ciclos entre leituras, são necessários cerca de 400/20 = 20 warps para que haja sempre um pronto. É a <strong>lei de Little</strong>: paralelismo necessário = latência × vazão. Um kernel que usa muitos registradores por thread reduz quantos warps cabem. Mais ocupação que o necessário não ajuda.</p>
+<p><strong>2. Divergindo.</strong> Se metade das threads do warp segue pelo <code>if</code> e metade pelo <code>else</code>, o warp gasta os dois tempos. O pior caso é um laço com número variável de voltas: 31 threads esperam a que dá mil voltas. Remédios: agrupar dados por tipo antes do kernel; transformar desvios curtos em aritmética; dividir em dois kernels, com compactação no meio.</p>
+<p><strong>3. Esperando a CPU ou o barramento.</strong> Copiar, calcular, copiar, um de cada vez, deixa a GPU ociosa durante as cópias. Aqui entram os streams.</p>
+<h3>Streams: linha de montagem</h3>
+<p>Divida os dados em fatias. Enquanto a fatia 2 sobe, a 1 é calculada. Como há unidades separadas para copiar e para calcular, as três etapas se sobrepõem. O limite é a <strong>etapa mais lenta</strong>: se a cópia leva 10 ms por fatia e o kernel, 2 ms, nenhum número de streams salva o programa. O remédio é copiar menos.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Cópia assíncrona exige memória fixa (<em>pinned</em>). Com <code>malloc</code> comum, <code>cudaMemcpyAsync</code> pode se comportar como síncrona, sem avisar, e a sobreposição não acontece.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: a linha do tempo dos streams" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-orange-400 mr-2"></i>Laboratório: a linha do tempo dos streams</h2>
+<div class="ah-prose">
+<p>Cada fatia precisa subir (H→D), ser calculada e descer (D→H). Cada recurso atende uma fatia por vez.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-orange-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Um warp em que 1 das 32 threads dá 1.000 voltas e as outras, 10. Qual é a eficiência?</summary><div><div class="ah-prose">
+<p>O warp executa 1.000 voltas, ou 32.000 posições de thread. Úteis: 1.000 + 31 × 10 = 1.310, cerca de 4%. Agrupar elementos de custo parecido no mesmo warp recupera quase tudo.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Cópia de ida de 24 ms, kernel de 6 ms, volta de 24 ms. Quanto os streams podem ganhar? O que fazer além disso?</summary><div><div class="ah-prose">
+<p>Sem sobreposição, 54 ms. O limite é 24 ms, pois ida e volta podem ocorrer juntas: ganho máximo de 2,25 vezes. Para ir além, copie menos: mantenha os dados na GPU, comprima ou reduza o resultado antes de descer.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-5"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
   <div class="space-y-5">
@@ -163,5 +198,14 @@ for (int f = 0; f &lt; fatias; f++) {
 
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js?v=tema3"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+LAB.sim('lab-tema',{controles:[{id:'f',r:'Fatias',min:1,max:8,v:4},{id:'s',r:'Streams',min:1,max:4,v:1},{id:'c',r:'Cópia total de ida',min:4,max:60,v:24,u:' ms'},{id:'k',r:'Kernel total',min:4,max:60,v:24,u:' ms'},{id:'d',r:'Cópia total de volta',min:0,max:60,v:12,u:' ms'}],saida:v=>{
+ const fim=Array(v.s).fill(0),R={'H→D':[],'kernel':[],'D→H':[]},L={'H→D':0,'kernel':0,'D→H':0},cor=['on','info','warn','ok'];for(let i=0;i<v.f;i++){const s=i%v.s;[['H→D',v.c],['kernel',v.k],['D→H',v.d]].forEach(([n,t])=>{const a=Math.max(fim[s],L[n]),b=a+t/v.f;if(t)R[n].push([a,b,'f'+(i+1),cor[s]]);fim[s]=L[n]=b})}
+ const T=Math.max(...fim),S=v.c+v.k+v.d,g=Math.max(v.c,v.k,v.d);return [{raias:R,max:Math.max(T,S),rot:'cada cor é um stream; a escala vai até '+LAB.fmt(Math.max(T,S),0)+' ms'},LAB.cartoes([['tempo total',LAB.fmt(T,1)+' ms',T<S*.7?'ok':''],['sem sobreposição',S+' ms'],['ganho',LAB.fmt(S/T,2)+'×'],['limite (etapa mais lenta)',g+' ms'],['GPU calculando',LAB.fmt(v.k/T*100,0)+'%',v.k/T>.7?'ok':'warn']]),LAB.nota(v.s===1?'Com um stream, as fatias fazem fila. Aumente para 2 ou 3.':v.f===1?'Uma única fatia não tem com o que se sobrepor.':T<=g*1.35?'Perto do limite imposto pela etapa mais lenta. Mais streams não mudam quase nada.':'Há sobreposição. Mais fatias ainda reduzem as pontas da linha de montagem.')]}})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

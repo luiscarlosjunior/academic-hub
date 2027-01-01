@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗄️</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="sqlite/15-seguranca-migracoes">
@@ -202,6 +203,47 @@ print(&quot;consulta parametrizada devolve:&quot;, con.execute(&quot;SELECT titu
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-sky-400 mr-2"></i>Segurança em camadas e mudança sem parada</h2>
+<div class="ah-prose">
+<h3>Um ataque de injeção, passo a passo</h3>
+<p>A tela de login monta <code>"... WHERE email = '" + email + "' AND senha = '" + senha + "'"</code>. O atacante digita o e-mail <code>' OR 1=1 --</code>. O texto final é:</p>
+</div>
+<pre class="ah-code my-4"><code>SELECT * FROM usuario WHERE email = '' OR 1=1 --' AND senha = '...'</code></pre>
+<div class="ah-prose">
+<p>A aspa fechou o valor, <code>OR 1=1</code> tornou a condição sempre verdadeira e <code>--</code> transformou o resto em comentário. O banco fez exatamente o que foi pedido. Com parâmetro, o texto inteiro seria comparado com o e-mail, e nenhum usuário tem esse nome.</p>
+<p>A defesa principal é o parâmetro. As outras limitam o dano se ela falhar: usuário do banco sem permissão de apagar tabelas, mensagens de erro que não revelam o SQL e senhas guardadas com uma função de hash lenta, como Argon2 ou bcrypt, nunca em texto.</p>
+<h3>Migração sem parar o sistema</h3>
+<p>Durante a publicação, a versão velha e a nova do programa usam o mesmo banco. Por isso, renomear uma coluna de uma vez derruba uma delas. O método é <strong>expandir e contrair</strong>:</p>
+<ol><li>Acrescente a coluna nova, sem tirar a antiga.</li><li>Publique o código que grava nas duas e lê da antiga.</li><li>Copie os dados antigos.</li><li>Publique o código que lê da nova.</li><li>Quando ninguém mais usar a antiga, remova-a.</li></ol>
+<p>São mais passos, mas cada um pode ser desfeito.</p>
+<h3>Backup: três perguntas</h3>
+<p>Quanto posso perder? (define a frequência) Em quanto tempo preciso voltar? (define o método) Quando testei a restauração pela última vez? (define se existe backup).</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Uma migração já aplicada não se edita. Os bancos que passaram por ela não a executarão de novo. Corrija com uma migração nova.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: ataque e migração em um banco de mentira" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-sky-400 mr-2"></i>Laboratório: ataque e migração em um banco de mentira</h2>
+<div class="ah-prose">
+<p>Este banco vive só nesta página, então pode atacar à vontade. Depois faça a migração em etapas.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-sky-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. O usuário escolhe a coluna de ordenação. <code>ORDER BY ?</code> não funciona. O que fazer?</summary><div><div class="ah-prose">
+<p>Um parâmetro é um valor, e ordenar por um valor constante não ordena nada. Use uma lista fixa: <code>COLUNAS = {"titulo": "titulo", "ano": "ano"}</code> e monte o SQL com <code>COLUNAS[escolha]</code>, que falha para qualquer outra entrada.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. O backup roda toda noite às 2h. O disco falha às 17h. Quanto se perde?</summary><div><div class="ah-prose">
+<p>Até 15 horas de dados. Se isso é inaceitável, aumente a frequência ou replique o log continuamente (para SQLite existe o Litestream).</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="exercicios" data-toc="Exercícios" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-3"><i class="fa-solid fa-lock text-sky-400 mr-2"></i>Exercícios</h2>
   <div class="ah-prose">
@@ -235,5 +277,14 @@ print(&quot;consulta parametrizada devolve:&quot;, con.execute(&quot;SELECT titu
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){LAB.sql('lab-tema',{seed:"CREATE TABLE usuario (id INTEGER PRIMARY KEY, email TEXT UNIQUE, senha TEXT, telefone TEXT);INSERT INTO usuario VALUES (1,'ana@ex.com','hash1','1111'),(2,'bruno@ex.com','hash2','2222');",inicial:"-- o que o programa vulnerável monta:\nSELECT id, email FROM usuario WHERE email = 'ana@ex.com' AND senha = 'errada';",missoes:[
+{e:"Simule a consulta montada quando o atacante digita <code>' OR 1=1 --</code> no campo de e-mail. Traga id e email.",dica:'Substitua ana@ex.com pelo texto digitado, aspa inclusive.',sol:"SELECT id, email FROM usuario WHERE email = '' OR 1=1 --' AND senha = 'errada';",ok:'Entrou sem senha, e viu todos os usuários.'},
+{e:"Agora simule o parâmetro: compare email com o texto inteiro digitado, tratado como valor. Traga id e email.",dica:"Dentro de um texto SQL, uma aspa se escreve com duas: '' OR 1=1 --",sol:"SELECT id, email FROM usuario WHERE email = ''' OR 1=1 --';",ok:'Nenhuma linha: o ataque virou um e-mail que não existe.'},
+{e:'Etapas 1 e 3 da migração de <code>telefone</code> para <code>celular</code>: crie a coluna nova, copie os dados e mantenha a antiga.',dica:'ALTER TABLE ... ADD COLUMN e UPDATE ... SET celular = telefone.',sol:'ALTER TABLE usuario ADD COLUMN celular TEXT;\nUPDATE usuario SET celular = telefone WHERE celular IS NULL;',confere:'SELECT id, telefone, celular FROM usuario ORDER BY id;'}]})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>
