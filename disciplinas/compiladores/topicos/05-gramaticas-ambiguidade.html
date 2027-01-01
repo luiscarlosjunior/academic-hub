@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gramáticas: ambiguidade, recursão e fatoração · Compiladores · AcademicHub</title>
+<meta name="description" content="Gramáticas livres de contexto para compiladores: derivação, árvore, ambiguidade, precedência e associatividade, eliminação de recursão à esquerda e fatoração, com exemplos e laboratórios.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/05-gramaticas-ambiguidade">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-sitemap text-fuchsia-400 mr-2"></i>A gramática é o projeto do analisador</h2>
+<div class="ah-prose">
+<p>Expressões regulares descrevem palavras. Para descrever <strong>frases</strong> com partes dentro de partes (um bloco dentro de um <code>if</code> dentro de uma função), é preciso uma <strong>gramática livre de contexto</strong>.</p>
+<p>Este tópico tem duas metades. Na primeira, você aprende a ler e escrever gramáticas. Na segunda, aprende três consertos que deixam a gramática pronta para virar programa. Quase toda dificuldade dos tópicos seguintes nasce de pular esta segunda metade.</p>
+</div>
+</section>
+
+<section id="partes" data-toc="As quatro partes" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-shapes text-sky-400 mr-2"></i>As quatro partes de uma gramática</h2>
+<pre class="ah-code my-4"><code>cmd  → if ( expr ) cmd
+     | id = expr ;
+expr → expr + num
+     | num</code></pre>
+<div class="ah-prose">
+<ul><li><strong>Terminais</strong>: os símbolos que aparecem no programa. São os <em>tokens</em>: <code>if</code>, <code>(</code>, <code>id</code>, <code>+</code>, <code>num</code>.</li><li><strong>Não terminais</strong>: nomes de estruturas. <code>cmd</code> e <code>expr</code> não aparecem no programa; são categorias.</li><li><strong>Produções</strong>: as regras. "Um <code>expr</code> pode ser um <code>expr</code>, um <code>+</code> e um <code>num</code>."</li><li><strong>Símbolo inicial</strong>: o não terminal da primeira regra. O programa inteiro precisa caber nele.</li></ul>
+<p>"Livre de contexto" quer dizer que a troca de <code>expr</code> pelo lado direito é permitida <strong>em qualquer lugar</strong>, não importa o que está em volta. Por isso a gramática não consegue exigir que uma variável tenha sido declarada antes: isso depende do contexto, e fica para a fase semântica.</p>
+<h3>Derivação</h3>
+<p>Derivar é começar no símbolo inicial e trocar um não terminal por vez até só restarem terminais. Para <code>num + num + num</code>:</p>
+</div>
+<pre class="ah-code my-4"><code>expr ⇒ expr + num
+     ⇒ expr + num + num
+     ⇒ num + num + num</code></pre>
+<div class="ah-prose">
+<p>Uma derivação <strong>mais à esquerda</strong> troca sempre o não terminal mais à esquerda. É a ordem do analisador descendente (tópico 7). A <strong>mais à direita</strong>, lida de trás para a frente, é a ordem do ascendente (tópico 8).</p>
+</div>
+<div id="lab-deriva" class="my-4"></div>
+</section>
+
+<section id="ambiguidade" data-toc="Ambiguidade" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-code-branch text-emerald-400 mr-2"></i>Ambiguidade: uma frase, dois significados</h2>
+<div class="ah-prose">
+<p>Uma gramática é <strong>ambígua</strong> se alguma cadeia tem duas árvores. Veja esta, que parece ótima:</p>
+</div>
+<pre class="ah-code my-4"><code>E → E - E | E * E | num</code></pre>
+<div class="ah-prose">
+<p>Para <code>9 - 5 - 2</code>, há duas árvores: <code>(9 - 5) - 2</code>, que vale 2, e <code>9 - (5 - 2)</code>, que vale 6. O compilador precisa escolher, e a gramática não diz como. Não é um detalhe teórico: são resultados diferentes.</p>
+<h3>O conserto: um nível por precedência</h3>
+<p>A regra prática tem duas partes:</p>
+<ol><li>Crie <strong>um não terminal por nível</strong> de precedência, do mais fraco ao mais forte. O mais forte fica mais longe do início, logo mais fundo na árvore.</li><li>Para operadores que agrupam à <strong>esquerda</strong>, coloque a recursão à esquerda. Para os que agrupam à <strong>direita</strong>, à direita.</li></ol>
+</div>
+<pre class="ah-code my-4"><code>E → E - T | E + T | T          fraco; agrupa à esquerda
+T → T * F | T / F | F          médio; agrupa à esquerda
+F → P ^ F | P                  forte; agrupa à direita
+P → ( E ) | num</code></pre>
+<div class="ah-prose">
+<p>Agora <code>9 - 5 - 2</code> só tem uma árvore. Se a raiz é <code>E → E - T</code>, o lado direito é um <code>T</code>, e um <code>T</code> nunca contém uma subtração sem parênteses. Logo, o último menos é obrigatoriamente a raiz.</p>
+</div>
+<div id="lab-ambigua" class="my-4"></div>
+<div class="ah-prose">
+<h3>O "senão" pendente</h3>
+</div>
+<pre class="ah-code my-4"><code>cmd → if E then cmd | if E then cmd else cmd | outro</code></pre>
+<div class="ah-prose">
+<p>Em <code>if a then if b then x else y</code>, de qual <code>if</code> é o <code>else</code>? As duas leituras são válidas pela gramática. A convenção universal é <strong>o mais próximo</strong>. Há uma gramática sem ambiguidade para isso, mas é longa e difícil de ler. Na prática, os compiladores mantêm a ambígua e resolvem no analisador: diante de um <code>else</code>, continuam o <code>if</code> interno.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Não existe algoritmo que decida se uma gramática qualquer é ambígua: o problema é indecidível. O que existe são classes como LL(1) e LR(1), que <strong>garantem</strong> a não ambiguidade. Se a tabela sai sem conflitos, a gramática não é ambígua.</div></div>
+</section>
+
+<section id="recursao" data-toc="Recursão à esquerda" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-rotate-left text-amber-400 mr-2"></i>Conserto 1: recursão à esquerda</h2>
+<div class="ah-prose">
+<p>A gramática correta para a subtração tem <code>E → E - T</code>. Traduzida para uma função (tópico 2), ela chama a si mesma antes de ler qualquer coisa, e nunca para. O analisador descendente exige eliminar essa recursão.</p>
+<p>A ideia é observar o que a regra gera. <code>A → A α | β</code> produz β, βα, βαα: um β seguido de vários α. Isso pode ser dito na outra ordem:</p>
+</div>
+<pre class="ah-code my-4"><code>A  → A α | β         vira        A  → β A'
+                                 A' → α A' | ε</code></pre>
+<div class="ah-prose">
+<p>"Comece com β. Depois, talvez mais α." A linguagem é a mesma.</p>
+<h3>Exemplo resolvido</h3>
+<p>Em <code>E → E + T | T</code>, temos α = <code>+ T</code> e β = <code>T</code>:</p>
+</div>
+<pre class="ah-code my-4"><code>E  → T E'
+E' → + T E' | ε</code></pre>
+<div class="ah-prose">
+<p>Com vários α e vários β, todos os β vão para a primeira linha e todos os α para a segunda.</p>
+<h3>Recursão indireta</h3>
+<p>O problema pode dar a volta: <code>S → A a | b</code> e <code>A → A c | S d | ε</code>. Aqui <code>S ⇒ A a ⇒ S d a</code>. O algoritmo ordena os não terminais, substitui as produções dos anteriores e então elimina a recursão direta que apareceu. O laboratório mostra cada passo.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> A transformação muda a <strong>árvore</strong>: <code>E'</code> empilha os operandos para a direita. O valor continua certo porque as ações semânticas (tópico 12) carregam o acumulado da esquerda para dentro de <code>E'</code>. Quem esquece isso calcula <code>9 - 5 - 2</code> como 6.</div></div>
+</section>
+
+<section id="fatoracao" data-toc="Fatoração à esquerda" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-scissors text-violet-400 mr-2"></i>Conserto 2: prefixos comuns</h2>
+<div class="ah-prose">
+<p>Diante de <code>if</code>, qual destas regras usar?</p>
+</div>
+<pre class="ah-code my-4"><code>cmd → if E then cmd
+    | if E then cmd else cmd</code></pre>
+<div class="ah-prose">
+<p>Olhando só o próximo símbolo, não há como saber: as duas começam igual. A saída é <strong>adiar a decisão</strong>: escreva o que é comum e deixe a diferença para uma regra nova.</p>
+</div>
+<pre class="ah-code my-4"><code>cmd   → if E then cmd resto
+resto → else cmd | ε</code></pre>
+<div class="ah-prose">
+<p>É o mesmo que pôr em evidência na álgebra: <code>αβ + αγ = α(β + γ)</code>.</p>
+</div>
+<div id="lab-conserta" class="my-4"></div>
+<div class="ah-callout ah-callout-ok my-4"><i class="fa-solid fa-circle-check mt-1" aria-hidden="true"></i><div><strong>Guarde isto.</strong> Antes de montar uma tabela LL(1): (1) tire a ambiguidade, (2) tire a recursão à esquerda, (3) fatore. Para analisadores LR (tópicos 8 a 10), só o passo 1 é necessário, e a recursão à esquerda é até preferível.</div></div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Mostre que <code>S → S S | a</code> é ambígua.</summary><div><div class="ah-prose">
+<p>Basta uma cadeia com duas árvores. Em <code>aaa</code>, a raiz <code>S S</code> pode dividir como (a)(aa) ou (aa)(a). São duas árvores diferentes. Uma gramática não ambígua para a mesma linguagem é <code>S → a S | a</code>.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Elimine a recursão à esquerda de <code>L → L , id | L ; id | id</code>.</summary><div><div class="ah-prose">
+<p>α₁ = <code>, id</code>, α₂ = <code>; id</code>, β = <code>id</code>:</p>
+</div>
+<pre class="ah-code my-4"><code>L  → id L'
+L' → , id L' | ; id L' | ε</code></pre></div></details>
+<details class="ah-exerc"><summary>3. Escreva uma gramática para expressões booleanas em que <code>!</code> é mais forte que <code>&amp;&amp;</code>, que é mais forte que <code>||</code>, com parênteses.</summary><div><div class="ah-prose">
+<p>Um nível por operador, do mais fraco ao mais forte:</p>
+</div>
+<pre class="ah-code my-4"><code>B → B || C | C
+C → C &amp;&amp; N | N
+N → ! N | ( B ) | true | false | id</code></pre>
+<div class="ah-prose">
+<p><code>!</code> é prefixo e pode se repetir (<code>!!x</code>), por isso a recursão é à direita.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>4. A gramática <code>A → a A a | a</code> gera quais cadeias? Ela é ambígua?</summary><div><div class="ah-prose">
+<p>Gera aⁿ com n <strong>ímpar</strong>: cada aplicação da primeira regra acrescenta um <em>a</em> de cada lado, e a base é um <em>a</em>. Não é ambígua: para cada n há exatamente uma derivação. Mesmo assim, nenhum analisador com um símbolo de antecipação a resolve, porque é preciso saber onde fica o meio. Não ser ambígua é necessário, e não suficiente.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Escreva a gramática das listas de Python: <code>[]</code>, <code>[1]</code>, <code>[1, [2, 3]]</code>. Depois permita a vírgula final, como em <code>[1, 2,]</code>.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório de consertos, elimine a recursão indireta de <code>S → A a | b ; A → A c | S d | ε</code> e confira com o exemplo 4.20 do livro.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Abra a gramática oficial do Python (referência abaixo) e encontre as regras de <code>sum</code> e <code>term</code>. Como a precedência aparece? Por que a recursão à esquerda é permitida ali?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Desenhe as duas árvores do "senão" pendente e escreva, em Java, um programa em que a indentação engana o leitor.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Capítulo 4, seções 4.1 a 4.3.</li>
+<li class="text-slate-300 leading-relaxed">PYTHON SOFTWARE FOUNDATION. <em>Full Grammar specification</em>. <a class="ah-cita" href="https://docs.python.org/3/reference/grammar.html" target="_blank" rel="noopener">Leitura livre</a>.</li>
+<li class="text-slate-300 leading-relaxed">COOPER, Keith D.; TORCZON, Linda. <em>Engineering a Compiler</em>. 3. ed. Morgan Kaufmann, 2022. Capítulo 3, seções 3.2 e 3.3.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">O que prova que uma gramática é ambígua?</p>
+<button class="ah-quiz-opt">Uma cadeia com duas derivações quaisquer</button>
+<button class="ah-quiz-opt">Uma cadeia com duas árvores de derivação diferentes</button>
+<button class="ah-quiz-opt">Uma produção recursiva</button>
+<button class="ah-quiz-opt">Uma produção vazia</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Derivações podem diferir só na ordem das trocas e dar a mesma árvore. O que importa é a árvore.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Como uma gramática faz a multiplicação ser calculada antes da soma?</p>
+<button class="ah-quiz-opt">Escrevendo a regra da multiplicação primeiro</button>
+<button class="ah-quiz-opt">Colocando a multiplicação em um não terminal mais distante do inicial, logo mais fundo na árvore</button>
+<button class="ah-quiz-opt">Com uma tabela de precedência à parte, sempre</button>
+<button class="ah-quiz-opt">Usando recursão à direita</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">A soma recebe termos prontos. Um termo só fica pronto depois de resolver todas as suas multiplicações.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Por que fatorar cmd → if E then cmd | if E then cmd else cmd?</p>
+<button class="ah-quiz-opt">Para remover a ambiguidade do senão</button>
+<button class="ah-quiz-opt">Para deixar a gramática menor</button>
+<button class="ah-quiz-opt">Para que um símbolo à frente baste para escolher a produção</button>
+<button class="ah-quiz-opt">Porque há recursão à esquerda</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">As duas começam igual. Fatorar adia a escolha até o ponto em que o símbolo seguinte as distingue. A ambiguidade continua lá.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+CC.roteiro('lab-deriva', { controles: [
+  { id: 'g', r: 'Gramática', area: 3, v: "E -> E + T | T\nT -> T * F | F\nF -> ( E ) | num" }, { id: 'w', r: 'Cadeia', texto: true, v: '2 + 3 * 4' },
+  { id: 'd', r: 'Ordem da derivação', ops: [['e', 'mais à esquerda'], ['d', 'mais à direita']], v: 'e' }], quadros: function (v) {
+  var g = CC.gram(v.g), L = CC.lr(g, 'LR1'), toks = CC.tokens(g, v.w);
+  if (L.conf.length) throw new Error('Esta gramática tem conflitos LR(1): pode ser ambígua. Veja o próximo laboratório.');
+  var r = CC.parseLR(L, toks); if (!r.ok) throw new Error('A cadeia não pertence à linguagem desta gramática.');
+  var raiz = r.arvore, forma = [raiz], ab = new Set(), esq = v.d === 'e', Q = [];
+  var nt = function (n) { return n.f.length > 0; };
+  var desenho = function (n, at) { return { r: n.r, e: n === at ? 'on' : '', f: ab.has(n) ? n.f.map(function (x) { return desenho(x, at); }) : [] }; };
+  var foto = function (t, at, nv) { Q.push({ t: t, v: [{ rot: 'Forma sentencial', caixas: forma.length ? forma.map(function (n) { return [n.r, n === at ? 'on' : nv && nv.indexOf(n) >= 0 ? 'ok' : nt(n) ? 'info' : '']; }) : [['ε', 'off']] }, CC.arvore(desenho(raiz, at), { dy: 48 })] }); };
+  foto('Começa no símbolo inicial, <code>' + g.ini + '</code>. Azul: não terminais, que ainda precisam ser trocados.', null);
+  for (;;) {
+    var ks = forma.map(function (n, i) { return nt(n) ? i : -1; }).filter(function (i) { return i >= 0; }); if (!ks.length) break;
+    var k = esq ? ks[0] : ks[ks.length - 1], n = forma[k], fs = n.f.filter(function (x) { return x.r !== CC.EPS; });
+    ab.add(n); forma = forma.slice(0, k).concat(fs, forma.slice(k + 1));
+    foto('Troca o <code>' + LAB.esc(n.r) + '</code> mais à ' + (esq ? 'esquerda' : 'direita') + ' usando <code>' + LAB.esc(n.r + ' → ' + (n.f.map(function (x) { return x.r; }).join(' '))) + '</code>.', n, fs);
+  }
+  Q[Q.length - 1].t += ' <strong>Só há terminais: derivação completa</strong>, em ' + (Q.length - 1) + ' passos. Mude a ordem acima: os passos mudam, a árvore final é a mesma.';
+  return Q;
+} });
+CC.sim('lab-ambigua', { controles: [
+  { id: 'e', r: 'Expressão (até 5 números)', texto: true, v: '9 - 5 - 2' },
+  { id: 'g', r: 'Gramática', ops: [['amb', 'ambígua: E → E op E | num'], ['cer', 'com níveis: E, T, F']], v: 'amb' }], saida: function (v) {
+  var s = v.e.replace(/\s/g, ''); if (!/^\d{1,3}([-+*]\d{1,3}){0,4}$/.test(s)) throw new Error('Escreva algo como 9 - 5 * 2, com + - * e até 5 números.');
+  var N = s.match(/\d+/g).map(Number), O = s.match(/[-+*]/g) || [], pr = function (o) { return o === '*' ? 2 : 1; };
+  var todas = function (i, j) { if (i === j) return [{ r: String(N[i]), f: [], x: N[i] }]; var r = []; for (var k = i; k < j; k++) todas(i, k).forEach(function (a) { todas(k + 1, j).forEach(function (b) { var x = O[k] === '+' ? a.x + b.x : O[k] === '-' ? a.x - b.x : a.x * b.x; r.push({ r: O[k], f: [a, b], x: x, s: '= ' + x }); }); }); return r; };
+  var certa = function (i, j) { if (i === j) return { r: String(N[i]), f: [], x: N[i] }; var m = i; for (var k = i; k < j; k++) if (pr(O[k]) <= pr(O[m])) m = k; var a = certa(i, m), b = certa(m + 1, j), x = O[m] === '+' ? a.x + b.x : O[m] === '-' ? a.x - b.x : a.x * b.x; return { r: O[m], f: [a, b], x: x, s: '= ' + x }; };
+  var A = v.g === 'amb' ? todas(0, N.length - 1) : [certa(0, N.length - 1)], V = new Set(A.map(function (a) { return a.x; }));
+  return [LAB.cartoes([['árvores possíveis', A.length, A.length > 1 ? 'warn' : 'ok'], ['resultados diferentes', V.size, V.size > 1 ? 'bad' : 'ok']]), CC.lado.apply(null, A.slice(0, 6).map(function (a) { return CC.arvore(a); })), A.length > 6 ? LAB.nota('… e mais ' + (A.length - 6) + ' árvores.') : '', LAB.nota(v.g === 'cer' ? 'Com níveis, a gramática só permite esta leitura.' : V.size > 1 ? 'O texto é um só; os significados, não. O compilador teria de adivinhar.' : A.length > 1 ? 'Os valores coincidem, mas a gramática continua ambígua: são árvores diferentes.' : 'Com um só operador, não há o que escolher.')];
+} });
+CC.sim('lab-conserta', { controles: [
+  { id: 'g', r: 'Gramática (separe os símbolos com espaços; ε ou eps para a vazia)', area: 4, v: "E -> E + T | E - T | T\nT -> T * F | F\nF -> ( E ) | id" },
+  { id: 'o', r: 'Transformação', ops: [['r', 'eliminar recursão à esquerda'], ['f', 'fatorar à esquerda'], ['rf', 'as duas, nesta ordem']], v: 'r' }], saida: function (v) {
+  var g = CC.gram(v.g), ps = [], a = g; if (v.o !== 'f') { var r = CC.semRecursao(a); a = r.g; ps = ps.concat(r.passos); } if (v.o !== 'r') { var f = CC.fatora(a); a = f.g; ps = ps.concat(f.passos); }
+  var l = CC.ll1(a);
+  return ps.map(function (p, i) { return { rot: (i + 1) + '. ' + p.t, cod: CC.txtG(p.g).split('\n') }; }).concat([ps.length ? '' : LAB.nota('Nada a fazer: a gramática já está livre desse problema.', 'ok'), LAB.nota(l.conf.length ? 'O resultado ainda <strong>não</strong> é LL(1): conflito em ' + l.conf.map(function (c) { return '<code>M[' + LAB.esc(c[0] + ', ' + c[1]) + ']</code>'; }).join(', ') + '. O tópico 7 explica.' : 'O resultado é LL(1): um símbolo à frente basta para escolher cada produção.', l.conf.length ? 'warn' : 'ok')]);
+} });
+})();
+</script>
+</body>
+</html>

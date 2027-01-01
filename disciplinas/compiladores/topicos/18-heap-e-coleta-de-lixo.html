@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Heap e coleta de lixo · Compiladores · AcademicHub</title>
+<meta name="description" content="Gerência do heap: alocação first-fit e best-fit, fragmentação, contagem de referências, marcar e varrer, coleta por cópia e geracional, com simuladores.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/18-heap-e-coleta-de-lixo">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-recycle text-fuchsia-400 mr-2"></i>O que não cabe na pilha</h2>
+<div class="ah-prose">
+<p>A pilha é perfeita quando tudo morre na ordem inversa em que nasceu. Um objeto devolvido por uma função, uma lista que cresce ou um nó de árvore não seguem essa regra. Eles vão para o <strong>heap</strong>, uma região em que se pede e se devolve memória em qualquer ordem.</p>
+<p>Duas perguntas organizam o tópico:</p>
+<ol><li><strong>Onde</strong> colocar cada objeto? É o problema do <strong>alocador</strong>.</li><li><strong>Quando</strong> um objeto pode ser descartado? É o problema do <strong>coletor</strong>, ou do programador, se a linguagem não tem um.</li></ol>
+</div>
+</section>
+
+<section id="alocador" data-toc="O alocador" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-boxes-stacked text-sky-400 mr-2"></i>O alocador e os buracos</h2>
+<div class="ah-prose">
+<p>O alocador mantém uma lista dos blocos livres. Para atender a um pedido de <em>n bytes</em>:</p>
+<ul><li><strong>Primeiro que serve</strong> (<em>first-fit</em>): use o primeiro bloco livre grande o bastante. É rápido.</li><li><strong>Melhor que serve</strong> (<em>best-fit</em>): use o menor bloco que serve. Desperdiça menos em cada pedido e costuma deixar pedacinhos inúteis.</li></ul>
+<p>Depois de muitos pedidos e devoluções, a memória livre fica <strong>espalhada em buracos</strong>. É a <strong>fragmentação externa</strong>: há espaço suficiente no total e nenhum buraco grande o bastante.</p>
+<p>A principal defesa é <strong>fundir vizinhos</strong>: ao liberar um bloco, se o do lado também está livre, os dois viram um só.</p>
+</div>
+<div id="lab-aloca" class="my-4"></div>
+<div class="ah-prose">
+<p>Siga o roteiro: aloque três blocos, libere o do meio e peça um maior que ele. Depois libere um vizinho e peça de novo.</p>
+<h3>O que fazem os alocadores reais</h3>
+<p>Mantêm <strong>várias</strong> listas, uma para cada faixa de tamanho: 16, 32, 48 <em>bytes</em>... Um pedido pequeno é atendido pelo primeiro da lista certa, sem procurar. É o que fazem o <code>malloc</code> da glibc, o jemalloc e o mimalloc.</p>
+</div>
+</section>
+
+<section id="manual" data-toc="Gerência manual" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-hand text-emerald-400 mr-2"></i>Quando o programador decide</h2>
+<div class="ah-prose">
+<p>Em C, você chama <code>free</code>. Três erros clássicos:</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Erro</th><th>O que acontece</th></tr></thead><tbody><tr><td><strong>vazamento</strong>: esquecer o <code>free</code></td><td>a memória cresce até acabar</td></tr><tr><td><strong>ponteiro pendente</strong>: usar depois do <code>free</code></td><td>lê ou estraga um objeto que não é mais seu</td></tr><tr><td><strong>liberar duas vezes</strong></td><td>corrompe as listas do alocador</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>O segundo é o mais grave. A Microsoft e o projeto Chromium relataram que cerca de 70% das suas falhas graves de segurança são erros de memória. Rust ataca o problema <strong>no compilador</strong>: cada valor tem um dono, e o verificador prova que ninguém o usa depois que o dono se foi.</p>
+</div>
+</section>
+
+<section id="lixo" data-toc="O que é lixo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-trash text-amber-400 mr-2"></i>O que é lixo, afinal?</h2>
+<div class="ah-prose">
+<p>O ideal seria descartar o que <strong>nunca mais será usado</strong>. Saber isso exige prever o futuro. Usa-se uma aproximação segura:</p>
+<p>&gt; Um objeto é lixo se não pode ser <strong>alcançado</strong> a partir das <strong>raízes</strong>: variáveis globais, pilha e registradores.</p>
+<p>Se não existe caminho até ele, o programa não tem como usá-lo. O contrário não vale: um objeto alcançável pode nunca mais ser usado. Por isso programas em Java também vazam memória. Basta esquecer objetos em uma lista global.</p>
+</div>
+</section>
+
+<section id="contagem" data-toc="Contagem de referências" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-hashtag text-violet-400 mr-2"></i>Técnica 1: contagem de referências</h2>
+<div class="ah-prose">
+<p>Cada objeto guarda <strong>quantas setas</strong> chegam a ele. Uma seta nova soma 1; uma seta retirada subtrai 1. Ao chegar a zero, o objeto é descartado na hora, e as setas que saíam dele também são descontadas.</p>
+<ul><li><strong>Vantagem</strong>: a liberação é imediata e sem pausas longas.</li><li><strong>Custo</strong>: toda atribuição de ponteiro atualiza contadores.</li><li><strong>Falha</strong>: <strong>ciclos</strong>. Se A aponta para B e B para A, os dois contadores valem 1 para sempre, mesmo sem ninguém de fora.</li></ul>
+<p>CPython usa contagem e tem um segundo coletor só para ciclos. Swift usa contagem e pede ao programador que marque referências <em>fracas</em>.</p>
+</div>
+</section>
+
+<section id="rastreio" data-toc="Rastrear a partir das raízes" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass text-rose-400 mr-2"></i>Técnica 2: rastrear</h2>
+<div class="ah-prose">
+<h3>Marcar e varrer</h3>
+<p>1. <strong>Marcar</strong>: parta das raízes, siga todas as setas e marque o que encontrar. É uma busca em grafo. 2. <strong>Varrer</strong>: percorra o heap inteiro. O que não está marcado volta para a lista de livres.</p>
+<p>Ciclos não são problema: se ninguém chega a eles, não são marcados. O defeito é que os vivos ficam onde estavam, e a fragmentação continua.</p>
+<h3>Copiar</h3>
+<p>Divida o heap em duas metades e use só uma. Na coleta, <strong>copie os vivos</strong> para a outra, lado a lado, e inverta os papéis. Não é preciso olhar o lixo: o custo depende só dos vivos. A memória fica compacta, e alocar passa a ser somar um número a um ponteiro. O preço é metade do espaço.</p>
+</div>
+<div id="lab-coletor" class="my-4"></div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Mover objetos muda os endereços. O coletor precisa <strong>atualizar todas as setas</strong>. Por isso, na cópia, cada objeto deixa no lugar antigo um bilhete com o endereço novo.</div></div>
+</section>
+
+<section id="geracoes" data-toc="Gerações" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-children text-teal-400 mr-2"></i>Técnica 3: gerações</h2>
+<div class="ah-prose">
+<p>Uma observação feita em muitos programas: <strong>a maioria dos objetos morre jovem</strong>. Textos temporários e iteradores duram milissegundos. Os que sobrevivem tendem a durar muito.</p>
+<p>O coletor <strong>geracional</strong> separa o heap. Os novos nascem em uma área pequena, coletada com frequência por cópia. Como quase tudo ali é lixo, a coleta é barata. Quem sobrevive a algumas coletas é promovido à área dos antigos, raramente coletada.</p>
+<p>Falta um cuidado: um objeto antigo pode apontar para um novo. O compilador insere uma <strong>barreira de escrita</strong>, um código extra em cada gravação de ponteiro, que anota esses casos. É assim em Java, C#, JavaScript (V8) e outras.</p>
+<h3>E as pausas?</h3>
+<p>Parar o programa para coletar incomoda em jogos e servidores. Os coletores <strong>concorrentes</strong> (ZGC e Shenandoah em Java, o de Go) trabalham ao mesmo tempo que o programa e param por menos de um milissegundo. A complexidade é grande: o grafo muda enquanto é percorrido.</p>
+</div>
+<div class="ah-callout ah-callout-ok my-4"><i class="fa-solid fa-circle-check mt-1" aria-hidden="true"></i><div><strong>Guarde isto.</strong> O coletor precisa do compilador: é ele quem informa <strong>quais</strong> posições da pilha e dos registradores contêm ponteiros em cada ponto do programa.</div></div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Heap de 100: blocos livres de 20, 50 e 30, nessa ordem. Chegam pedidos de 30, 45 e 20. O que fazem <em>first-fit</em> e <em>best-fit</em>?</summary><div><div class="ah-prose">
+<p><em>First-fit</em>: 30 vai no de 50 (sobram 20). 45 <strong>não cabe</strong> em 20, 20 e 30: falha.</p>
+<p><em>Best-fit</em>: 30 vai exatamente no de 30. 45 vai no de 50 (sobram 5). 20 vai no de 20. <strong>Todos atendidos</strong>.</p>
+<p>Há sequências em que o resultado se inverte. Nenhuma estratégia é melhor sempre.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Raiz → A; A → B; B → C; C → B. Retira-se a seta A → B. O que cada técnica faz?</summary><div><div class="ah-prose">
+<p><strong>Contagem</strong>: B recebia 2 setas (de A e de C) e fica com 1. C tem 1. Nenhum chega a zero: <strong>vazam</strong>. <strong>Marcar e varrer</strong>: da raiz alcança-se só A. B e C não são marcados e são liberados.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Um heap de 1 GB tem 50 MB de objetos vivos. Compare o trabalho de marcar e varrer com o de copiar.</summary><div><div class="ah-prose">
+<p>Marcar visita 50 MB, mas varrer percorre <strong>todo</strong> o 1 GB. Copiar move só os 50 MB e ignora o resto. Com poucos vivos, copiar ganha. Se 90% estivessem vivos, seria o contrário: copiaria quase tudo.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No simulador do alocador, encontre uma sequência em que há 40 unidades livres no total e um pedido de 20 falha.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório do coletor, monte com o exemplo do ciclo a situação do exercício 2 e compare as três técnicas.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Em Python, crie um ciclo entre dois objetos, apague os nomes e chame <code>gc.collect()</code>. O número devolvido confirma a teoria?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Implemente marcar e varrer em Python sobre um dicionário <code>{objeto: [apontados]}</code>. Bastam cerca de 12 linhas.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Seções 7.4 a 7.8.</li>
+<li class="text-slate-300 leading-relaxed">JONES, Richard; HOSKING, Antony; MOSS, Eliot. <em>The Garbage Collection Handbook</em>. 2. ed. CRC Press, 2023. <a class="ah-cita" href="https://doi.org/10.1201/9781003276142" target="_blank" rel="noopener">doi.org/10.1201/9781003276142</a>.</li>
+<li class="text-slate-300 leading-relaxed">NYSTROM, Robert. <em>Crafting Interpreters</em>. 2021. Capítulo 26: um coletor completo em C. <a class="ah-cita" href="https://craftinginterpreters.com/garbage-collection.html" target="_blank" rel="noopener">Leitura livre</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Qual situação a contagem de referências sozinha não resolve?</p>
+<button class="ah-quiz-opt">Objetos muito grandes</button>
+<button class="ah-quiz-opt">Objetos que apontam uns para os outros em ciclo</button>
+<button class="ah-quiz-opt">Objetos na pilha</button>
+<button class="ah-quiz-opt">Objetos com muitas setas</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">No ciclo, cada um mantém o contador do outro acima de zero, mesmo que ninguém de fora os alcance.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">O que significa fragmentação externa?</p>
+<button class="ah-quiz-opt">O bloco entregue é maior que o pedido</button>
+<button class="ah-quiz-opt">A pilha encontrou o heap</button>
+<button class="ah-quiz-opt">Há espaço livre no total, mas espalhado em pedaços pequenos demais</button>
+<button class="ah-quiz-opt">Um objeto foi liberado duas vezes</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Fundir blocos livres vizinhos e compactar são as defesas.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="0">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Por que o custo da coleta por cópia não depende da quantidade de lixo?</p>
+<button class="ah-quiz-opt">Porque só os objetos vivos são visitados e copiados</button>
+<button class="ah-quiz-opt">Porque o lixo é apagado em paralelo</button>
+<button class="ah-quiz-opt">Porque não há lixo na metade nova</button>
+<button class="ah-quiz-opt">Porque o compilador o elimina antes</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Tudo o que ficou na metade antiga é descartado de uma vez, sem ser olhado.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+(function () {
+  var N = 64, B = [{ i: 0, n: N, id: 0 }], prox = 1, modo = 'first', msg = LAB.nota('O heap tem 64 unidades livres. Escolha um tamanho e aloque.'), ultimo = null, tam = 16;
+  var el = document.getElementById('lab-aloca'); el.classList.add('lab');
+  var cor = function (id) { return CC.CORES[(id - 1) % CC.CORES.length]; };
+  var pinta = function () {
+    var livre = B.filter(function (b) { return !b.id; }), tot = livre.reduce(function (s, b) { return s + b.n; }, 0), mai = Math.max.apply(null, [0].concat(livre.map(function (b) { return b.n; })));
+    el.innerHTML = '<div class="lab-palco"><div style="display:flex;border:1.5px solid var(--lab-borda);border-radius:.5rem;overflow:hidden;min-height:3.2rem">' + B.map(function (b) { return '<button type="button" ' + (b.id ? 'data-l="' + b.id + '" aria-label="Liberar bloco ' + b.id + '"' : 'disabled') + ' style="flex:' + b.n + ' 0 0;min-width:0;padding:.3rem 0;font:600 .72rem \'Fira Code\',monospace;border-right:1px solid var(--lab-borda);overflow:hidden;' + (b.id ? 'background:' + cor(b.id) + ';color:#0b1220;cursor:pointer' : 'background:transparent;color:var(--lab-m)') + (ultimo === b.id && b.id ? ';box-shadow:inset 0 0 0 3px #fff' : '') + '">' + (b.id ? 'B' + b.id + '<br>' : '') + b.n + '</button>'; }).join('') + '</div>' + LAB.cartoes([['livre no total', tot], ['maior buraco', mai, mai === tot ? 'ok' : 'warn'], ['buracos', livre.length]]) + msg + '</div><div class="lab-ctl">' + [4, 8, 12, 16, 24].map(function (n) { return '<button type="button" class="ah-btn ' + 'ah-btn-ghost" data-n="' + n + '">Alocar ' + n + '</button>'; }).join('') + '<button type="button" class="ah-btn ah-btn-primary" data-m="1">' + (modo === 'first' ? 'Primeiro que serve' : 'Melhor que serve') + '</button><button type="button" class="ah-btn ah-btn-ghost" data-z="1" aria-label="Recomeçar"><i class="fa-solid fa-rotate-left"></i></button></div><p class="lab-rot">Clique em um bloco colorido para liberá-lo.</p>';
+  };
+  el.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; var d = b.dataset, k;
+    if (d.z) { B = [{ i: 0, n: N, id: 0 }]; prox = 1; ultimo = null; msg = LAB.nota('Heap vazio.'); }
+    else if (d.m) { modo = modo === 'first' ? 'best' : 'first'; msg = LAB.nota('Estratégia: <strong>' + (modo === 'first' ? 'primeiro que serve' : 'melhor que serve') + '</strong>.'); }
+    else if (d.n) { var n = +d.n, c = B.map(function (x, i) { return [x, i]; }).filter(function (x) { return !x[0].id && x[0].n >= n; }); if (modo === 'best') c.sort(function (x, y) { return x[0].n - y[0].n || x[1] - y[1]; });
+      if (!c.length) { var t = B.reduce(function (s, x) { return s + (x.id ? 0 : x.n); }, 0); msg = LAB.nota(t >= n ? '<strong>Falhou por fragmentação:</strong> há ' + t + ' unidades livres, mas nenhum buraco de ' + n + '.' : 'Falhou: só restam ' + t + ' unidades.', 'bad'); }
+      else { k = c[0][1]; var x = B[k], so = x.n - n; B.splice(k, 1, { i: x.i, n: n, id: prox }); if (so) B.splice(k + 1, 0, { i: x.i + n, n: so, id: 0 }); ultimo = prox; msg = LAB.nota('B' + prox + ' entrou no buraco de ' + x.n + (so ? ', e sobraram ' + so : ', exato') + '.', 'ok'); prox++; } }
+    else if (d.l) { k = B.findIndex(function (x) { return x.id === +d.l; }); var j = 0; B[k] = { i: B[k].i, n: B[k].n, id: 0 }; if (B[k + 1] && !B[k + 1].id) { B[k].n += B[k + 1].n; B.splice(k + 1, 1); j++; } if (k && !B[k - 1].id) { B[k - 1].n += B[k].n; B.splice(k, 1); j++; } msg = LAB.nota('B' + d.l + ' liberado.' + (j ? ' <strong>Fundiu-se</strong> com ' + j + ' vizinho(s) livre(s).' : ' Os vizinhos estão ocupados: ficou um buraco isolado.')); }
+    pinta(); });
+  pinta();
+})();
+CC.roteiro('lab-coletor', { controles: [
+  { id: 'g', r: 'Objetos (raiz -> A B; A -> C; ...)', area: 6, v: 'raiz -> A\nA -> B C\nB -> D\nC ->\nD ->\nE -> F\nF -> E\nG -> D' },
+  { id: 't', r: 'Técnica', ops: [['mv', 'marcar e varrer'], ['cp', 'copiar'], ['rc', 'contagem de referências']], v: 'mv' }], quadros: function (v) {
+  var G = {}, ord = []; v.g.split('\n').forEach(function (l) { var m = l.trim().match(/^(\w+)\s*->\s*(.*)$/); if (!l.trim()) return; if (!m) throw new Error('Escreva cada linha como A -> B C'); G[m[1]] = m[2].split(/[\s,]+/).filter(Boolean); ord.push(m[1]); });
+  if (!G.raiz) throw new Error('Inclua uma linha para a raiz: raiz -> A'); Object.keys(G).forEach(function (a) { G[a].forEach(function (b) { if (!G[b]) { G[b] = []; ord.push(b); } }); }); if (ord.length > 14) throw new Error('Use até 13 objetos.');
+  var obj = ord.filter(function (x) { return x !== 'raiz'; }), alc = { raiz: 1 }, f = ['raiz'], Q = []; while (f.length) G[f.shift()].forEach(function (b) { if (!alc[b]) { alc[b] = 1; f.push(b); } });
+  var lixo = obj.filter(function (x) { return !alc[x]; });
+  var des = function (est, sub, some) { var n = ord.filter(function (x) { return !(some && some[x]); }); return CC.grafo({ nos: n.map(function (x) { return { id: x, r: x === 'raiz' ? '★' : x, e: est(x), sub: sub ? sub(x) : '' }; }), ar: n.reduce(function (s, a) { return s.concat(G[a].filter(function (b) { return n.indexOf(b) >= 0; }).map(function (b) { return { de: a, para: b, r: '' }; })); }, []), ini: 'raiz', semInicio: true }); };
+  if (v.t === 'rc') {
+    var c = {}, some = {}; obj.forEach(function (x) { c[x] = 0; }); ord.forEach(function (a) { G[a].forEach(function (b) { c[b]++; }); }); var s = function (x) { return x === 'raiz' ? 'raiz' : String(c[x]); };
+    Q.push({ t: 'Sob cada objeto, o número de setas que chegam a ele. A estrela é a raiz.', v: [des(function () { return ''; }, s)] });
+    for (;;) { var z = obj.filter(function (x) { return !some[x] && c[x] === 0; })[0]; if (!z) break; Q.push({ t: '<strong>' + z + '</strong> tem contador 0: ninguém aponta para ele. Será liberado, e as suas setas serão descontadas.', v: [des(function (x) { return x === z ? 'bad' : ''; }, s, Object.assign({}, some))] }); some[z] = 1; G[z].forEach(function (b) { c[b]--; }); }
+    var vaz = lixo.filter(function (x) { return !some[x]; });
+    Q.push({ t: vaz.length ? '<strong>Terminou, com vazamento.</strong> ' + vaz.join(', ') + ' não podem ser alcançados, mas o ciclo mantém os contadores acima de zero.' : '<strong>Terminou.</strong> Todo o lixo foi liberado.', v: [des(function (x) { return vaz.indexOf(x) >= 0 ? 'warn' : x === 'raiz' ? '' : 'ok'; }, s, some)] });
+    return Q;
+  }
+  var cp = v.t === 'cp', m = { raiz: 1 }, fila = ['raiz'], novo = [], faixa = function () { return cp ? [{ rot: 'Metade antiga', caixas: obj.map(function (x) { return [x, m[x] ? 'off' : '']; }) }, { rot: 'Metade nova', caixas: novo.length ? novo.map(function (x, i) { return [x, i === novo.length - 1 ? 'ok' : '']; }) : [['vazia', 'off']] }] : [{ rot: 'Heap, na ordem dos endereços', caixas: obj.map(function (x) { return [x, m[x] ? 'ok' : '']; }) }]; };
+  Q.push({ t: 'O programa para. O coletor parte da raiz (★), sem saber ainda o que é lixo.', v: [des(function (x) { return x === 'raiz' ? 'on' : ''; })].concat(faixa()) });
+  while (fila.length) { var a = fila.shift(); G[a].forEach(function (b) { var ja = m[b]; if (!ja) { m[b] = 1; fila.push(b); novo.push(b); } var foto = Object.assign({}, m); Q.push({ t: 'Segue a seta de <strong>' + (a === 'raiz' ? '★' : a) + '</strong> para <strong>' + b + '</strong>: ' + (ja ? (cp ? 'já foi copiado. Lê o bilhete e só atualiza a seta.' : 'já está marcado. Não repete, e é isso que evita laço em ciclos.') : cp ? 'vivo. <strong>Copia</strong> para a metade nova e deixa um bilhete.' : 'vivo. <strong>Marca.</strong>'), v: [des(function (x) { return x === b ? 'on' : foto[x] && x !== 'raiz' ? 'ok' : ''; })].concat(faixa()) }); }); }
+  if (cp) Q.push({ t: '<strong>Inverte as metades.</strong> Os vivos ficaram lado a lado, sem buracos. ' + (lixo.length ? lixo.join(', ') + ' nunca foram visitados e desapareceram de uma vez.' : 'Não havia lixo.'), v: [{ rot: 'Metade antiga, agora toda livre', caixas: obj.map(function () { return ['', 'off']; }) }, { rot: 'Metade nova, em uso', caixas: novo.map(function (x) { return [x, 'ok']; }) }] });
+  else obj.forEach(function (x, i) { var varr = obj.slice(0, i + 1); Q.push({ t: 'Varre o endereço de <strong>' + x + '</strong>: ' + (m[x] ? 'marcado. Fica, e a marca é apagada para a próxima coleta.' : '<strong>sem marca: é lixo.</strong> Volta para a lista de livres.') + (i === obj.length - 1 ? ' <strong>Fim.</strong> Repare nos buracos.' : ''), v: [{ rot: 'Heap, endereço por endereço (em azul, os marcados)', caixas: obj.map(function (y, j) { return [j <= i && !m[y] ? 'livre' : y, j === i ? (m[y] ? 'on' : 'bad') : j < i ? (m[y] ? 'ok' : 'off') : m[y] ? 'info' : '']; }) }] }); });
+  return Q;
+} });
+})();
+</script>
+</body>
+</html>

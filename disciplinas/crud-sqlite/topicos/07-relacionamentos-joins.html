@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗄️</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="sqlite/07-relacionamentos-joins">
@@ -174,6 +175,49 @@ for r in con.execute(&quot;&quot;&quot;SELECT c.nome, count(e.id) AS emprestimos
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-sky-400 mr-2"></i>O que o JOIN realmente faz</h2>
+<div class="ah-prose">
+<p>Pense no JOIN como dois laços aninhados: para cada linha da esquerda, percorra a direita e fique com os pares que satisfazem o <code>ON</code>. O banco usa atalhos, mas o resultado é esse. Duas consequências:</p>
+<ul><li><strong>Uma linha pode se multiplicar.</strong> Se um livro tem três autores, ele aparece três vezes. Não é erro: cada linha do resultado é um par.</li><li><strong>Uma linha pode sumir.</strong> No <code>INNER JOIN</code>, quem não encontra par não aparece. No <code>LEFT JOIN</code>, aparece com NULL.</li></ul>
+<h3>A multiplicação que estraga somas</h3>
+<p>Junte <code>cliente</code> a <code>emprestimo</code> e também a <code>pagamento</code>. Um cliente com 3 empréstimos e 2 pagamentos gera 6 linhas, e a soma dos pagamentos sai triplicada. A solução é agregar cada tabela <strong>antes</strong> de juntar, em subconsultas. Desconfie sempre que precisar de <code>DISTINCT</code> para "consertar" um JOIN.</p>
+<h3>ON ou WHERE?</h3>
+<p>No <code>INNER JOIN</code>, tanto faz. No <code>LEFT JOIN</code>, muda tudo:</p>
+</div>
+<pre class="ah-code my-4"><code>-- todos os clientes, com os empréstimos abertos, se houver
+... LEFT JOIN emprestimo e ON e.cliente_id = c.id AND e.data_volta IS NULL
+
+-- o filtro no WHERE age depois e pode eliminar clientes que deveriam ficar
+... LEFT JOIN emprestimo e ON e.cliente_id = c.id WHERE e.data_saida &gt; '2026-03-01'</code></pre>
+<div class="ah-prose">
+<h3>Como escolher</h3>
+<p>"Liste os X <strong>e</strong> seus Y" pede <code>INNER</code>. "Liste <strong>todos</strong> os X, mesmo sem Y" pede <code>LEFT</code>. "Liste os X <strong>sem</strong> Y" pede <code>LEFT JOIN</code> com <code>WHERE y.id IS NULL</code>.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Com <code>LEFT JOIN</code>, <code>COUNT(*)</code> conta 1 para quem não tem par, pois a linha existe, cheia de NULL. Use <code>COUNT(e.id)</code>.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: junção passo a passo e no banco" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-sky-400 mr-2"></i>Laboratório: junção passo a passo e no banco</h2>
+<div class="ah-prose">
+<p>Primeiro acompanhe os laços da junção. Depois resolva as missões.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-sky-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Tabelas com 200 e 500 linhas são unidas sem <code>ON</code>. Quantas linhas saem?</summary><div><div class="ah-prose">
+<p>200 × 500 = 100.000, o produto cartesiano. Se uma consulta devolve linhas demais, procure a condição de junção que falta.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Como listar pares de livros do mesmo ano, sem repetir pares nem juntar um livro a ele mesmo?</summary><div><div class="ah-prose">
+<p>Una a tabela com ela mesma: <code>FROM livro a JOIN livro b ON a.ano = b.ano AND a.id &lt; b.id</code>. A condição <code>a.id &lt; b.id</code> elimina o par consigo mesmo e deixa só uma das duas ordens.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="exercicios" data-toc="Exercícios" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-3"><i class="fa-solid fa-link text-sky-400 mr-2"></i>Exercícios</h2>
   <div class="ah-prose">
@@ -206,5 +250,20 @@ for r in con.execute(&quot;&quot;&quot;SELECT c.nome, count(e.id) AS emprestimos
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+const A=[[1,'Ana'],[2,'Bruno'],[3,'Carla']],E=[[1,1],[2,1],[3,2]],cab=['id','nome'],ce=['emp.','cliente_id'];const Q=[];const res=[];
+Q.push({t:'Vamos executar <code>cliente LEFT JOIN emprestimo ON cliente.id = emprestimo.cliente_id</code>.',v:[{rot:'cliente',tab:{c:cab,l:A}},{rot:'emprestimo',tab:{c:ce,l:E}}],p:{q:'Quantas linhas terá o resultado?',ops:['3','4','9'],c:1,e:'Ana aparece duas vezes, Bruno uma e Carla uma, com NULL.'}});
+A.forEach((a,i)=>{const m=E.map((e,j)=>e[1]===a[0]?j:-1).filter(j=>j>=0);m.length?m.forEach(j=>res.push([a[1],E[j][0]])):res.push([a[1],null]);
+Q.push({t:`Linha <strong>${a[1]}</strong>: percorremos os empréstimos procurando cliente_id = ${a[0]}. `+(m.length?m.length+' par(es).':'Nenhum par: no LEFT JOIN a linha fica, com NULL. No INNER JOIN ela sumiria.'),v:[{rot:'cliente',tab:{c:cab,l:A,on:i}},{rot:'emprestimo',tab:{c:ce,l:E,on:m}},{rot:'resultado',tab:{c:['nome','emp.'],l:res.slice(),novo:res.map((_,k)=>k).slice(-Math.max(1,m.length))}}]})});
+const h=document.getElementById('lab-tema');h.innerHTML='<div id="lj"></div><div id="ls" class="mt-5"></div>';LAB.passos('lj',Q);
+LAB.sql('ls',{inicial:'SELECT c.nome, e.id FROM cliente c LEFT JOIN emprestimo e ON e.cliente_id = c.id;',missoes:[
+{e:'Liste título e nome do autor de cada livro que tem autor, em ordem de título.',dica:'São dois JOINs: livro → livro_autor → autor.',sol:'SELECT l.titulo, a.nome FROM livro l JOIN livro_autor la ON la.livro_id = l.id JOIN autor a ON a.id = la.autor_id ORDER BY l.titulo;'},
+{e:'Liste os nomes dos autores sem nenhum livro.',dica:'LEFT JOIN e filtro por IS NULL.',sol:'SELECT a.nome FROM autor a LEFT JOIN livro_autor la ON la.autor_id = a.id WHERE la.livro_id IS NULL;'},
+{e:'Mostre cada cliente e a quantidade de empréstimos, com zero para quem não tem, em ordem de nome.',dica:'COUNT(e.id), e não COUNT(*).',sol:'SELECT c.nome, COUNT(e.id) FROM cliente c LEFT JOIN emprestimo e ON e.cliente_id = c.id GROUP BY c.id ORDER BY c.nome;'}]})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

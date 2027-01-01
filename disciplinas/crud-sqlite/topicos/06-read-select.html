@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗄️</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="sqlite/06-read-select">
@@ -213,6 +214,44 @@ mostrar(&quot;Expressão CASE para classificar&quot;, &quot;&quot;&quot;
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-sky-400 mr-2"></i>Uma consulta é uma linha de montagem</h2>
+<div class="ah-prose">
+<p>Escrevemos <code>SELECT</code> primeiro, mas ele é quase o último a ser executado. Cada etapa recebe uma tabela e entrega outra à seguinte:</p>
+</div>
+<pre class="ah-code my-4"><code>FROM  -&gt;  WHERE  -&gt;  GROUP BY  -&gt;  HAVING  -&gt;  SELECT  -&gt;  DISTINCT  -&gt;  ORDER BY  -&gt;  LIMIT</code></pre>
+<div class="ah-prose">
+<p>Essa ordem explica quase todas as dúvidas de iniciantes:</p>
+<ul><li><code>WHERE COUNT(*) &gt; 2</code> não existe, pois os grupos ainda não foram formados. Use <code>HAVING</code>.</li><li><code>LIMIT</code> age depois da ordenação: <code>ORDER BY preco DESC LIMIT 1</code> traz o mais caro.</li><li><code>WHERE</code> e <code>HAVING</code> podem dar o mesmo resultado, mas filtrar antes de agrupar poupa trabalho.</li></ul>
+<h3>Como as agregações tratam o NULL</h3>
+<p><code>COUNT(*)</code> conta linhas. <code>COUNT(ano)</code> conta linhas com ano preenchido. <code>AVG(ano)</code> ignora os nulos no numerador e no denominador. E <code>SUM</code> de nenhuma linha é NULL, não zero: por isso se escreve <code>COALESCE(SUM(valor), 0)</code>.</p>
+<h3>A cilada do GROUP BY</h3>
+<p>Em <code>SELECT cliente_id, data_saida, COUNT(*) ... GROUP BY cliente_id</code>, qual <code>data_saida</code> aparece, se o cliente tem várias? O PostgreSQL recusa a consulta. O SQLite escolhe uma linha qualquer e não avisa. Regra segura: toda coluna do SELECT está no <code>GROUP BY</code> ou dentro de uma agregação.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> <code>NOT IN</code> com um NULL na lista não devolve nenhuma linha. <code>x NOT IN (1, NULL)</code> exige <code>x &lt;&gt; NULL</code>, que nunca é verdadeiro. Prefira <code>NOT EXISTS</code>.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: monte a consulta etapa por etapa" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-sky-400 mr-2"></i>Laboratório: monte a consulta etapa por etapa</h2>
+<div class="ah-prose">
+<p>Primeiro leia a pergunta e diga em voz alta qual é a linha do resultado: um livro? um século? um cliente? Depois escreva.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-sky-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Notas: 8, 6 e NULL. Quanto vale <code>AVG(nota)</code>? E se a falta deve valer zero?</summary><div><div class="ah-prose">
+<p><code>AVG(nota)</code> é 7, pois o NULL é ignorado: (8 + 6) / 2. Se a falta vale zero, <code>AVG(COALESCE(nota, 0))</code> é (8 + 6 + 0) / 3 ≈ 4,67. A escolha é do professor, não do banco.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Por que <code>SELECT preco * 0.9 AS final FROM livro WHERE final &lt; 20</code> é rejeitado por vários bancos?</summary><div><div class="ah-prose">
+<p>O <code>WHERE</code> é avaliado antes do <code>SELECT</code>, quando o apelido <code>final</code> ainda não existe. O SQLite aceita por conveniência, mas o padrão não. A forma portátil repete a expressão: <code>WHERE preco * 0.9 &lt; 20</code>.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="exercicios" data-toc="Exercícios" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass text-sky-400 mr-2"></i>Exercícios</h2>
   <div class="ah-prose">
@@ -246,5 +285,15 @@ mostrar(&quot;Expressão CASE para classificar&quot;, &quot;&quot;&quot;
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){LAB.sql('lab-tema',{inicial:'SELECT COUNT(*), COUNT(ano), AVG(preco) FROM livro;',missoes:[
+{e:'Mostre o título e o preço dos dois livros mais caros.',dica:'Ordene de forma decrescente e limite.',sol:'SELECT titulo, preco FROM livro ORDER BY preco DESC LIMIT 2;'},
+{e:'Conte quantos empréstimos cada livro teve. Mostre livro_id e a quantidade, só para livros com mais de um, em ordem de livro_id.',dica:'O filtro sobre a contagem vai no HAVING.',sol:'SELECT livro_id, COUNT(*) FROM emprestimo GROUP BY livro_id HAVING COUNT(*) > 1 ORDER BY livro_id;'},
+{e:'Liste os títulos dos livros mais caros que a média, em ordem alfabética.',dica:'A média vem de uma subconsulta entre parênteses.',sol:'SELECT titulo FROM livro WHERE preco > (SELECT AVG(preco) FROM livro) ORDER BY titulo;'},
+{e:'Mostre o total de livros e quantos têm ano cadastrado, em uma linha.',dica:'COUNT(*) e COUNT(coluna) contam coisas diferentes.',sol:'SELECT COUNT(*), COUNT(ano) FROM livro;'}]})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

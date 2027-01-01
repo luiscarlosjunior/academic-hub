@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="hpc/10-matmul-tiling">
@@ -109,6 +110,49 @@
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-orange-400 mr-2"></i>A conta que justifica o tiling</h2>
+<div class="ah-prose">
+<p>A versão ingênua lê 2N³ valores da memória global para fazer 2N³ operações. Com <code>float</code>, são 0,25 FLOP por byte. Pelo roofline, em uma GPU com 1.000 GB/s, o teto é 250 GFLOP/s, mesmo que ela seja capaz de dezenas de milhares. O kernel passa a vida esperando.</p>
+<p>Com tiles de T × T, cada valor trazido para a memória compartilhada é usado por <strong>T threads</strong>. As leituras globais caem para 2N³/T. A intensidade sobe T vezes: com T = 16, vai a 4 FLOP/byte, e o teto, a 4.000 GFLOP/s.</p>
+<h3>Por que não usar T enorme?</h3>
+<p>Porque a memória compartilhada é pequena. Dois tiles de <code>float</code> ocupam 8T² bytes: 2 KB com T = 16, 8 KB com T = 32, 128 KB com T = 128, o que já excede o que um bloco pode usar em muitas placas. E o bloco precisa de T² threads, com limite de 1.024, ou seja, T ≤ 32 nesse desenho. Há sempre um limite: descubra qual é.</p>
+<h3>As duas barreiras</h3>
+</div>
+<pre class="ah-code my-4"><code>para cada tile k:
+   carrega meu elemento de A e de B na compartilhada
+   __syncthreads()      // ninguém calcula antes de todos carregarem
+   acumula T produtos
+   __syncthreads()      // ninguém recarrega antes de todos calcularem</code></pre>
+<div class="ah-prose">
+<p>Sem a segunda, uma thread rápida troca o tile enquanto outra ainda lê o antigo. O erro é intermitente: aparece em um tamanho, some em outro. Testar só com N pequeno não o revela.</p>
+<h3>A mesma ideia em toda parte</h3>
+<p>Blocking na CPU, tiling na GPU, junção por partição em bancos de dados e ordenação externa fazem a mesma coisa: <strong>trazer um pedaço, usá-lo ao máximo e só então trocar</strong>.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Para multiplicar matrizes de verdade, use cuBLAS. Ela acrescenta registradores, desenrolamento e ajustes por modelo de placa. O valor deste tópico é entender <strong>por que</strong> ela é rápida.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: o que o tile compra, e o que custa" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-orange-400 mr-2"></i>Laboratório: o que o tile compra, e o que custa</h2>
+<div class="ah-prose">
+<p>Aumente o tile e acompanhe a intensidade, o teto do roofline e os limites do bloco.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-orange-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. N = 4.096 e T = 16. Quantos bytes a versão ingênua e a com tiling leem da memória global?</summary><div><div class="ah-prose">
+<p>Ingênua: 2 × 4.096³ × 4 B ≈ 550 GB. Com tiling: 550/16 ≈ 34 GB. A 1.000 GB/s, são 0,55 s contra 0,034 s só de leitura.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Alguém remove a segunda barreira, e os testes com N = 64 passam. Está correto?</summary><div><div class="ah-prose">
+<p>Não. É condição de corrida: uma thread adiantada sobrescreve o tile enquanto outra ainda o usa. Com poucos blocos, o acaso esconde o erro. Teste com tamanhos variados, compare com a CPU e, acima de tudo, raciocine sobre a ordem: teste não prova ausência de corrida.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-5"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
   <div class="space-y-5">
@@ -147,5 +191,13 @@
 
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js?v=tema3"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+LAB.sim('lab-tema',{controles:[{id:'n',r:'N',ops:[[1024,'1.024'],[4096,'4.096'],[16384,'16.384']],v:4096},{id:'t',r:'Tile T',ops:[1,4,8,16,32,64].map(x=>[x,x===1?'1 (sem tiling)':x+' × '+x]),v:16},{id:'b',r:'Banda da memória global',min:100,max:3000,passo:100,v:1000,u:' GB/s'},{id:'p',r:'Pico de cálculo',min:1000,max:60000,passo:1000,v:20000,u:' GFLOP/s'}],saida:v=>{
+ const fl=2*v.n**3,by=2*v.n**3*4/v.t,ai=fl/by,g=Math.min(v.p,v.b*ai),th=v.t*v.t,sm=8*v.t*v.t,ok=th<=1024,f=x=>LAB.fmt(x,x<10?2:0);return [LAB.cartoes([['lidos da memória global',f(by/1e9)+' GB'],['intensidade',f(ai)+' FLOP/B'],['teto do kernel',f(g)+' GFLOP/s',g>=v.p*.9?'ok':'warn'],['tempo mínimo',f(fl/g/1e9*1000)+' ms']]),LAB.linhas({series:[{n:'telhado da placa',pts:[.1,.25,1,4,16,64,100].map(x=>[x,Math.min(v.p,v.b*x)]),cor:'on'},{n:'com este tile',pts:[[ai,g]],cor:'warn',pontos:1,r:7}],x:'FLOP/byte (log)',y:'GFLOP/s (log)',xlog:1,ylog:1}),{tab:{c:['recurso','este tile usa','limite comum'],l:[['threads por bloco',th,'1.024'],['memória compartilhada',LAB.fmt(sm/1024,1)+' KB','dezenas de KB']],off:ok?[]:0}},LAB.nota(!ok?'O bloco precisaria de '+th+' threads. Não cabe neste desenho: seria preciso dividir o tile entre menos threads, cada uma com mais elementos.':g>=v.p*.9?'O cálculo passou a ser o limite. Aumentar o tile não traz mais nada.':'Ainda limitado pela memória. Um tile maior ajudaria, se coubesse.',!ok?'bad':g>=v.p*.9?'ok':'warn')]}})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

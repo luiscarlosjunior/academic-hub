@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="hpc/08-memoria-gpu">
@@ -115,6 +116,43 @@ out[y2 * n + x2] = tile[threadIdx.x][threadIdx.y]; /* escrita coalescida */</cod
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-orange-400 mr-2"></i>Trinta e duas threads pedindo ao mesmo tempo</h2>
+<div class="ah-prose">
+<p>Quando um warp lê a memória, são até 32 pedidos no mesmo instante. O hardware não atende endereços, atende <strong>segmentos</strong> de tamanho fixo. A pergunta que decide o desempenho é: em quantos segmentos caem esses 32 endereços?</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Padrão, com <code>float</code></th><th>Segmentos de 128 B</th><th>Bytes úteis</th></tr></thead><tbody><tr><td><code>a[i]</code>, consecutivos e alinhados</td><td>1</td><td>100%</td></tr><tr><td><code>a[i]</code>, desalinhado</td><td>2</td><td>50%</td></tr><tr><td><code>a[2*i]</code></td><td>2</td><td>50%</td></tr><tr><td><code>a[32*i]</code> (coluna de matriz)</td><td>32</td><td>3%</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>Repare no contraste com a CPU. Nela, cada thread deve ler dados <strong>vizinhos entre si ao longo do tempo</strong>. Na GPU, threads vizinhas devem ler dados vizinhos <strong>no mesmo instante</strong>. Por isso a estrutura de vetores (SoA) costuma ganhar, e um laço que na CPU percorre linhas pode pedir outro arranjo na GPU.</p>
+<h3>Quando não dá para ser coalescido</h3>
+<p>- <strong>Copie primeiro para a memória compartilhada.</strong> Dentro do chip, o padrão de acesso importa pouco. Traga um bloco com acessos bons e embaralhe lá dentro. É assim que se transpõe uma matriz com eficiência. - <strong>Reorganize os dados uma vez</strong> se eles serão lidos muitas vezes. - <strong>Ordene os índices</strong> em acessos irregulares, para que threads próximas peçam posições próximas.</p>
+<h3>Memória da CPU: paginável ou fixa?</h3>
+<p>A placa só copia direto de páginas que o sistema operacional promete não mover. Com memória comum, o driver faz antes uma cópia para uma área fixa. <code>cudaMallocHost</code> aloca memória fixa (<em>pinned</em>), que costuma ser bem mais rápida e é necessária para copiar <strong>enquanto</strong> a GPU calcula. Em excesso, tira memória do sistema.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> A memória compartilhada é de um bloco, e some quando ele termina. Passar dados entre blocos ou entre kernels é papel da memória global.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: quantos segmentos um warp toca?" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-orange-400 mr-2"></i>Laboratório: quantos segmentos um warp toca?</h2>
+<div class="ah-prose">
+<p>Escolha o tipo, o passo e o alinhamento. Cada quadrado é uma posição de memória; as coloridas foram pedidas pelo warp.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-orange-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Uma estrutura de partícula tem 8 <code>float</code> (32 B). Cada thread lê só o campo x da sua. Quantos segmentos de 128 B por warp em AoS e em SoA?</summary><div><div class="ah-prose">
+<p>AoS: passo de 8 <code>float</code>; 32 × 32 B = 1.024 B, ou 8 segmentos, com 12,5% de uso. SoA: 32 × 4 B = 128 B, um segmento, 100%. Se a banda é o gargalo, a diferença é de 8 vezes.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Por que a versão que percorre a matriz por linhas dentro de cada thread pode ser a pior na GPU?</summary><div><div class="ah-prose">
+<p>Se cada thread cuida de uma linha inteira, no mesmo instante as 32 threads leem a <strong>mesma coluna</strong> em 32 linhas diferentes: 32 segmentos. Guardar a matriz por colunas, ou dar a cada thread um elemento, resolve.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-5"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
   <div class="space-y-5">
@@ -152,5 +190,14 @@ out[y2 * n + x2] = tile[threadIdx.x][threadIdx.y]; /* escrita coalescida */</cod
 
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js?v=tema3"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+LAB.sim('lab-tema',{controles:[{id:'p',r:'Passo entre threads',min:0,max:40,v:2},{id:'t',r:'Tipo',ops:[[4,'float (4 B)'],[8,'double (8 B)']],v:4},{id:'o',r:'Deslocamento inicial (elementos)',min:0,max:31,v:0},{id:'s',r:'Segmento',ops:[[128,'128 B'],[64,'64 B'],[32,'32 B']],v:128}],saida:v=>{
+ const e=Array.from({length:32},(_,k)=>(v.o+k*v.p)*v.t),S=new Set(e.map(x=>Math.floor(x/v.s))),u=new Set(e).size*v.t,tr=S.size*v.s,ef=u/tr,por=v.s/v.t,ss=[...S].slice(0,8),en=new Set(e);
+ return [{rot:'segmentos tocados'+(S.size>8?' (8 primeiros de '+S.size+')':''),html:ss.map(s=>`<div style="display:flex;gap:2px;margin:3px 0;align-items:center"><small style="width:3.2rem;color:var(--lab-m)">seg. ${s}</small>${Array.from({length:por},(_,k)=>`<i style="flex:1;height:14px;border-radius:2px;background:var(--lab-${en.has(s*v.s+k*v.t)?'on':'off'});opacity:${en.has(s*v.s+k*v.t)?1:.35}"></i>`).join('')}</div>`).join('')},LAB.cartoes([['segmentos',S.size,S.size<=2?'ok':S.size<9?'warn':'bad'],['bytes úteis',u],['bytes trafegados',tr],['eficiência',LAB.fmt(ef*100,0)+'%',ef>.9?'ok':ef>.4?'warn':'bad']]),LAB.nota(v.p===0?'Passo zero: todas leem o mesmo endereço. Uma transação serve a todas.':ef>.9?'Totalmente coalescido.':v.o&&v.p===1?'O desalinhamento quebrou o acesso em dois segmentos. Alinhar o início do vetor resolve.':'Boa parte do que atravessa o barramento de memória é jogada fora.',ef>.9?'ok':'warn')]}})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

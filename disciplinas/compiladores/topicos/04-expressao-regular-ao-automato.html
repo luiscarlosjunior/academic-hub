@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Da expressão regular ao autômato mínimo · Compiladores · AcademicHub</title>
+<meta name="description" content="Como um gerador de analisadores léxicos funciona: construção de Thompson, construção por subconjuntos, minimização de estados e geração da tabela, com exemplo resolvido e laboratórios.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/04-expressao-regular-ao-automato">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-nodes text-fuchsia-400 mr-2"></i>De uma descrição a uma máquina</h2>
+<div class="ah-prose">
+<p>No tópico 3, você escreveu padrões e um autômato apareceu por mágica. Agora vamos abrir a caixa. São três máquinas em sequência:</p>
+</div>
+<pre class="ah-code my-4"><code>expressão regular ──Thompson──► AFN ──subconjuntos──► AFD ──minimização──► AFD mínimo
+   (fácil de escrever)     (fácil de construir)  (rápido de executar)   (pequeno)</code></pre>
+<div class="ah-prose">
+<p>Cada seta troca uma qualidade por outra. Ninguém quer escrever um autômato à mão, e ninguém quer executar uma expressão regular diretamente. Este caminho é o que Lex, Flex e as bibliotecas de expressões regulares seguras percorrem.</p>
+<p>O exemplo do tópico inteiro é <code>(a|b)*abb</code>: cadeias de <em>a</em> e <em>b</em> que terminam em <em>abb</em>. É o mesmo do Livro do Dragão, para você conferir com as figuras.</p>
+</div>
+</section>
+
+<section id="revisao" data-toc="O que você precisa lembrar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-rotate text-sky-400 mr-2"></i>Revisão em dois minutos</h2>
+<div class="ah-prose">
+<h3>Expressão regular</h3>
+<p><code>r|s</code> é "r ou s"; <code>rs</code> é "r e depois s"; <code>r*</code> é "zero ou mais r". Abreviações: <code>r+</code> é <code>rr*</code>, <code>r?</code> é <code>r|ε</code>, <code>[0-9]</code> é <code>0|1|...|9</code>. A estrela gruda mais forte que a concatenação, que gruda mais forte que a barra. Em <code>ab*</code>, só o <em>b</em> se repete.</p>
+<h3>Autômato</h3>
+<p>Círculos são <strong>estados</strong>, setas são <strong>transições</strong>, e círculo duplo é estado <strong>final</strong>. A cadeia é aceita se existe um caminho do início a um final que a consome inteira.</p>
+<ul><li>No <strong>AFD</strong> (determinístico), de cada estado sai no máximo uma seta por símbolo. Nunca há dúvida.</li><li>No <strong>AFN</strong> (não determinístico), pode haver várias setas com o mesmo símbolo, e setas <strong>ε</strong>, que não consomem nada. Há dúvida, e basta que <strong>algum</strong> caminho funcione.</li></ul>
+<p>Os dois reconhecem exatamente as mesmas linguagens. A prova é a construção que faremos aqui.</p>
+</div>
+</section>
+
+<section id="thompson" data-toc="Passo 1: Thompson" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-puzzle-piece text-emerald-400 mr-2"></i>Passo 1: de expressão a AFN, peça por peça</h2>
+<div class="ah-prose">
+<p>A construção de Thompson é um brinquedo de montar. Cada operador tem uma peça, e toda peça tem <strong>um</strong> início e <strong>um</strong> fim. Por isso elas sempre encaixam.</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Operador</th><th>Peça</th></tr></thead><tbody><tr><td>símbolo <code>a</code></td><td>dois estados ligados por uma seta <em>a</em></td></tr><tr><td><code>rs</code></td><td>o fim de <em>r</em> passa a ser o início de <em>s</em></td></tr><tr><td><code>r|s</code></td><td>um início novo abre com ε para os dois; os dois fins se reúnem com ε em um fim novo</td></tr><tr><td><code>r*</code></td><td>como acima, com um ε de volta (repetir) e outro que pula tudo (zero vezes)</td></tr></tbody></table></div>
+<div id="lab-thompson" class="my-4"></div>
+<div class="ah-prose">
+<p>O autômato tem muitos ε e estados repetitivos. Não faz mal: o objetivo desta etapa é ser <strong>simples e sempre funcionar</strong>. O número de estados é no máximo o dobro do número de símbolos e operadores.</p>
+</div>
+</section>
+
+<section id="subconjuntos" data-toc="Passo 2: subconjuntos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-object-group text-amber-400 mr-2"></i>Passo 2: de AFN a AFD</h2>
+<div class="ah-prose">
+<p>Como executar um AFN, se há dúvida sobre o caminho? Siga <strong>todos ao mesmo tempo</strong>. Em vez de "estou no estado 3", diga "posso estar em 2, 4 ou 7". Cada conjunto possível vira <strong>um</strong> estado do AFD.</p>
+</div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> Imagine fichas sobre os estados do AFN. Ao ler um símbolo, toda ficha que pode andar anda, e as que não podem somem. O desenho formado pelas fichas é o estado do AFD. Como o número de desenhos é finito, o autômato também é.</div></div>
+<div class="ah-prose">
+<p>Duas operações bastam:</p>
+<ul><li><strong>fecho-ε(T)</strong>: todos os estados alcançáveis a partir de T usando só setas ε, inclusive os próprios.</li><li><strong>move(T, a)</strong>: todos os estados a que se chega saindo de T com uma seta <em>a</em>.</li></ul>
+</div>
+<pre class="ah-code my-4"><code>início do AFD = fecho-ε({ início do AFN })
+enquanto houver um conjunto T ainda não examinado:
+    para cada símbolo a:
+        U = fecho-ε(move(T, a))
+        se U é novo, acrescente-o aos conjuntos
+        transição[T, a] = U
+um conjunto é final se contém algum estado final do AFN</code></pre>
+<div class="ah-prose">
+<h3>Exemplo resolvido: (a|b)*abb</h3>
+<p>Com a numeração da figura acima, em que 0 é o início e 10 é o fim:</p>
+<ol><li><strong>A</strong> = fecho-ε({0}) = {0, 1, 2, 4, 7}.</li><li>De A com <em>a</em>: as setas <em>a</em> saem de 2 (para 3) e de 7 (para 8). move = {3, 8}. Fecho: de 3 vai-se a 6, daí a 7 e a 1, daí a 2 e 4. <strong>B</strong> = {1, 2, 3, 4, 6, 7, 8}.</li><li>De A com <em>b</em>: só 4 tem seta <em>b</em>, para 5. Fecho = {1, 2, 4, 5, 6, 7} = <strong>C</strong>.</li><li>De B com <em>a</em>: os mesmos 2 e 7. Volta a B. De B com <em>b</em>: 4 vai a 5 e 8 vai a 9. <strong>D</strong> = {1, 2, 4, 5, 6, 7, 9}.</li><li>De D com <em>b</em>: 9 vai a 10. <strong>E</strong> = {1, 2, 4, 5, 6, 7, 10}, que é final.</li></ol>
+<p>Acompanhe o processo inteiro, com a sua expressão se quiser:</p>
+</div>
+<div id="lab-subconjuntos" class="my-4"></div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> O erro mais comum é esquecer o fecho <strong>depois</strong> do move. {3, 8} não é um estado do AFD; é preciso incluir tudo o que se alcança de graça.</div></div>
+<div class="ah-prose">
+<h3>O preço</h3>
+<p>Um AFN com <em>n</em> estados tem 2ⁿ subconjuntos, e no pior caso quase todos aparecem. "O décimo símbolo a partir do fim é <em>a</em>" gera um AFD com 1024 estados. Em linguagens de programação isso não acontece: o AFD costuma ter tamanho parecido com o do AFN.</p>
+</div>
+</section>
+
+<section id="minimizacao" data-toc="Passo 3: minimização" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-compress text-violet-400 mr-2"></i>Passo 3: juntar estados que fazem a mesma coisa</h2>
+<div class="ah-prose">
+<p>No exemplo, os estados A e C têm a mesma linha na tabela: com <em>a</em> vão a B, com <em>b</em> vão a C. De fora, são indistinguíveis. Podem ser um só.</p>
+<p>A ideia é começar <strong>otimista</strong> e separar só quando houver prova:</p>
+<ol><li>Comece com dois grupos: finais e não finais.</li><li>Dois estados do mesmo grupo se separam se, com algum símbolo, vão para grupos diferentes.</li><li>Repita até ninguém se separar.</li></ol>
+<h3>Exemplo resolvido</h3>
+<p>- Início: {A, B, C, D} e {E}. - Com <em>b</em>, D vai a E, e os demais ficam no primeiro grupo. D se separa: {A, B, C}, {D}, {E}. - Com <em>b</em>, B vai a D, e A e C vão a C. B se separa: {A, C}, {B}, {D}, {E}. - A e C: com <em>a</em>, ambos vão a B; com <em>b</em>, ambos vão a C. Nada os distingue. Fim: <strong>4 estados</strong>.</p>
+</div>
+<div id="lab-minimo" class="my-4"></div>
+<div class="ah-callout ah-callout-ok my-4"><i class="fa-solid fa-circle-check mt-1" aria-hidden="true"></i><div><strong>Guarde isto.</strong> O AFD mínimo é <strong>único</strong>, a menos dos nomes dos estados. Isso dá um teste: duas expressões regulares são equivalentes se, e somente se, têm o mesmo AFD mínimo.</div></div>
+<div class="ah-prose">
+<p>Em um gerador léxico há um cuidado a mais. A partição inicial separa também finais de <strong>tokens diferentes</strong>: o estado que aceita <code>if</code> não pode se juntar ao que aceita identificadores.</p>
+</div>
+</section>
+
+<section id="flex" data-toc="O que o Flex faz" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-gears text-rose-400 mr-2"></i>Juntando tudo: como nasce um analisador léxico</h2>
+<div class="ah-prose">
+<p>Um gerador como o Flex recebe uma lista de padrões e produz um programa em C:</p>
+<ol><li>Aplica Thompson a cada padrão.</li><li>Cria um início novo com ε para todos.</li><li>Faz a construção por subconjuntos. Se um conjunto contém finais de vários padrões, vale o <strong>primeiro</strong> da lista (a regra de prioridade).</li><li>Minimiza e grava a tabela <code>proximo[estado][caractere]</code>.</li><li>Acrescenta o laço do tópico 3, que anda até travar e volta ao último final.</li></ol>
+</div>
+<pre class="ah-code my-4"><code>%%
+"if"                   { return IF; }
+[a-z][a-z0-9]*         { yylval = guarda(yytext); return ID; }
+[0-9]+                 { yylval = atoi(yytext);   return NUM; }
+[ \t\n]+               { /* descarta */ }
+.                      { printf("caractere inesperado: %s\n", yytext); }
+%%</code></pre>
+<div class="ah-prose">
+<p>O custo de executar é uma consulta à tabela por caractere, <strong>não importa quantos padrões existam</strong>. É por isso que essa construção de 1968 continua em uso.</p>
+<h3>E as bibliotecas de expressões regulares?</h3>
+<p>As de Perl, Java, Python e JavaScript não fazem isso. Elas tentam um caminho e voltam atrás quando falha, o que permite recursos como <code>\1</code> mas pode levar tempo exponencial. Uma expressão como <code>(a+)+$</code> com a entrada <code>aaaaaaaaaaaaaaaaaaaaaaaaaaaaab</code> trava o programa, uma falha de segurança conhecida como ReDoS. RE2, Go e Rust usam autômatos justamente para evitar isso.</p>
+</div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Construa o AFD de <code>a*b</code> pelo método dos subconjuntos.</summary><div><div class="ah-prose">
+<p>Por Thompson: <code>0 -ε→ 1 -a→ 2 -ε→ 3</code>, com <code>2 -ε→ 1</code> e <code>0 -ε→ 3</code>, e <code>3 -b→ 4</code>.</p>
+<ul><li>A = fecho({0}) = {0, 1, 3}.</li><li>A com <em>a</em>: {2}, com fecho {1, 2, 3} = B. A com <em>b</em>: {4} = C, final.</li><li>B com <em>a</em>: B. B com <em>b</em>: C.</li><li>De C nada sai.</li></ul>
+<p>A e B têm linhas iguais na tabela e nenhum é final: a minimização os une. O resultado tem 2 estados: um laço <em>a</em> e uma seta <em>b</em>.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Minimize: estados 1 (início), 2, 3, 4, com 2 e 4 finais. Transições: 1-a→2, 1-b→3, 2-a→2, 2-b→3, 3-a→4, 3-b→3, 4-a→4, 4-b→3.</summary><div><div class="ah-prose">
+<p>Partição inicial: {1, 3} e {2, 4}.</p>
+<ul><li>1 e 3: com <em>a</em> vão a 2 e 4, no mesmo grupo; com <em>b</em> vão a 3 e 3. Não se separam.</li><li>2 e 4: com <em>a</em> vão a 2 e 4; com <em>b</em> vão a 3. Não se separam.</li></ul>
+<p>O mínimo tem <strong>2</strong> estados e aceita as cadeias que terminam em <em>a</em>, ou seja, <code>(a|b)*a</code>.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Por que não existe expressão regular para parênteses balanceados?</summary><div><div class="ah-prose">
+<p>Um autômato finito só lembra em que estado está. Para saber quantos parênteses estão abertos, seria preciso um estado para cada quantidade, e não há limite para ela. Contar exige uma <strong>pilha</strong>, e é por isso que a fase seguinte usa gramáticas, e não expressões regulares.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Faça à mão as três etapas para <code>(a|b)*a(a|b)</code> e confira com os laboratórios. Quantos estados tem o AFD? Experimente acrescentar mais um <code>(a|b)</code> no fim e observe o crescimento.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Use o laboratório de minimização para decidir se <code>(a*b*)*</code> e <code>(a|b)*</code> são equivalentes. Qual é o critério?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Escreva um arquivo Flex para números, nomes, operadores e comentários <code>//</code>. Compile com a opção <code>-v</code> e anote o número de estados antes e depois da minimização.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Meça o tempo de <code>re.match(r'(a+)+$', 'a'*n + 'b')</code> em Python para n de 18 a 26. Faça um gráfico e descreva o crescimento.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Capítulo 3, seções 3.5 a 3.9.</li>
+<li class="text-slate-300 leading-relaxed">THOMPSON, Ken. Regular Expression Search Algorithm. <em>Communications of the ACM</em>, v. 11, n. 6, p. 419-422, 1968. <a class="ah-cita" href="https://doi.org/10.1145/363347.363387" target="_blank" rel="noopener">doi.org/10.1145/363347.363387</a>.</li>
+<li class="text-slate-300 leading-relaxed">COX, Russ. <em>Regular Expression Matching Can Be Simple And Fast</em>. 2007. Explica o retrocesso exponencial com medições. <a class="ah-cita" href="https://swtch.com/~rsc/regexp/regexp1.html" target="_blank" rel="noopener">Leitura livre</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">O que é um estado do AFD na construção por subconjuntos?</p>
+<button class="ah-quiz-opt">Um caminho do AFN</button>
+<button class="ah-quiz-opt">Um símbolo do alfabeto</button>
+<button class="ah-quiz-opt">O conjunto de estados em que o AFN poderia estar naquele ponto</button>
+<button class="ah-quiz-opt">Um par de estados equivalentes</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O AFD segue todos os caminhos ao mesmo tempo. Cada combinação possível de posições vira um estado.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="0">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">move({A...}, a) deu {3, 8}. O que falta para obter o estado do AFD?</p>
+<button class="ah-quiz-opt">Calcular o fecho-ε desse conjunto</button>
+<button class="ah-quiz-opt">Nada, {3, 8} já é o estado</button>
+<button class="ah-quiz-opt">Retirar os estados não finais</button>
+<button class="ah-quiz-opt">Calcular o move com b</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Tudo o que se alcança por setas ε, sem consumir entrada, também é uma posição possível.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="3">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Ao minimizar, quando dois estados são separados?</p>
+<button class="ah-quiz-opt">Quando têm nomes diferentes</button>
+<button class="ah-quiz-opt">Quando estão longe do início</button>
+<button class="ah-quiz-opt">Quando um tem mais setas que o outro</button>
+<button class="ah-quiz-opt">Quando algum símbolo os leva a grupos diferentes, ou só um deles é final</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Eles só ficam separados se existir uma cadeia que um aceita e o outro não.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+var ER = function (v) { var s = v.replace(/\s+/g, ''); if (!s) throw new Error('Digite uma expressão regular.'); if (s.length > 22) throw new Error('Use até 22 símbolos, para o desenho caber.'); return CC.er(s); };
+CC.roteiro('lab-thompson', { controles: [{ id: 'e', r: 'Expressão regular', texto: true, v: '(a|b)*abb' }], quadros: function (v) {
+  var a = CC.thompson(ER(v.e)), antes = 0;
+  return a.passos.map(function (p, i) {
+    var de = antes; antes = p.ate;
+    return { t: 'Peça para <code>' + LAB.esc(p.sub) + '</code>: ' + p.t + '. Vai do estado ' + p.ini + ' ao ' + p.fim + '.' + (i === a.passos.length - 1 ? ' <strong>Pronto:</strong> ' + a.n + ' estados e ' + a.tr.length + ' arcos.' : ''),
+      v: CC.automato(a, { ate: p.ate, final: p.fim, ini: a.ini, arco: function (t) { return a.tr.indexOf(t) >= de ? 'novo' : ''; }, on: [p.ini, p.fim], dx: 82 }) };
+  });
+} });
+CC.roteiro('lab-subconjuntos', { controles: [{ id: 'e', r: 'Expressão regular', texto: true, v: '(a|b)*abb' }], quadros: function (v) {
+  var a = CC.thompson(ER(v.e)), d = CC.subconjuntos(a), cj = function (s) { return '{' + s.join(', ') + '}'; }, vis = 1, T = {}, nt = 0;
+  var tab = function (on) { return { rot: 'Tabela do AFD', tab: { c: ['estado', 'conjunto do AFN'].concat(d.alfa), l: d.estados.slice(0, vis).map(function (e, i) { return [e.nome + (e.final ? ' (final)' : ''), cj(e.nfa)].concat(d.alfa.map(function (c) { return T[i + c] || ''; })); }), on: on } }; };
+  var des = function (on, ok) { return CC.automato(a, { on: on, ok: ok, dx: 76, dy: 66 }); };
+  var Q = [{ t: 'O AFD começa no fecho-ε do início: ' + cj(d.estados[0].nfa) + '. Esse conjunto recebe o nome <strong>A</strong>.', v: [des(d.estados[0].nfa), tab([0])] }];
+  d.passos.forEach(function (p, i) {
+    var E = d.estados[p.de];
+    if (p.para == null) { T[p.de + p.c] = '–'; Q.push({ t: 'De <strong>' + E.nome + '</strong> com <code>' + LAB.esc(p.c) + '</code>: nenhum estado do conjunto tem essa seta. Não há transição.', v: [des(E.nfa), tab([p.de])] }); return; }
+    var N = d.estados[p.para]; if (p.criou) vis = Math.max(vis, p.para + 1); 
+    var per = p.criou && nt++ === 1 ? { q: 'O próximo cálculo é move(' + E.nome + ', ' + p.c + ') = ' + cj(p.move) + '. O que fazer com esse conjunto?', ops: ['usar esse conjunto como estado', 'calcular o fecho-ε dele', 'passar ao próximo símbolo'], c: 1, e: 'Sem o fecho, faltariam estados que se alcançam sem ler nada.' } : null;
+    T[p.de + p.c] = N.nome;
+    Q.push({ t: 'De <strong>' + E.nome + '</strong> com <code>' + LAB.esc(p.c) + '</code>: move = ' + cj(p.move) + '; fecho-ε = ' + cj(p.fecho) + '. ' + (p.criou ? 'Conjunto <strong>novo</strong>: vira ' + N.nome + (N.final ? ', final, porque contém ' + a.fim : '') + '.' : 'Já existe: é ' + N.nome + '.'), v: [des(p.fecho, p.move), tab([p.de])], pa: per });
+  });
+  Q.push({ t: '<strong>Não há conjuntos por examinar.</strong> O AFD tem ' + d.estados.length + ' estados, contra ' + a.n + ' do AFN, e nenhuma dúvida.', v: [CC.automato(d, {})] });
+  return Q;
+} });
+CC.sim('lab-minimo', { controles: [{ id: 'e', r: 'Expressão regular', texto: true, v: '(a|b)*abb' }, { id: 'w', r: 'Cadeia para testar', texto: true, v: 'abababb' }], saida: function (v) {
+  var d = CC.subconjuntos(CC.thompson(ER(v.e))), m = CC.minimiza(d), nm = function (g) { return '{' + g.map(function (i) { return d.estados[i].nome; }).join(', ') + '}'; }, r = CC.aceita(m, v.w);
+  var fimC = r.cam.filter(function (x) { return x != null; }).pop();
+  return [{ rot: 'Refinamento da partição', tab: { c: ['rodada', 'grupos', 'por que separou'], l: m.rod.map(function (x, i) { return [i, x.grupos.map(nm).join('  '), x.por ? 'com ' + x.por.c + ', ' + d.estados[x.por.i].nome + ' e ' + d.estados[x.por.j].nome + ' vão a grupos diferentes' : 'finais e não finais']; }) } },
+    LAB.cartoes([['estados do AFD', d.estados.length], ['estados do mínimo', m.estados.length, m.estados.length < d.estados.length ? 'ok' : ''], ['“' + (v.w || 'ε') + '”', r.ok ? 'aceita' : 'rejeita', r.ok ? 'ok' : 'bad']]),
+    { rot: 'AFD mínimo, parado no último estado da cadeia' }, CC.automato(m, { on: [fimC] }),
+    LAB.nota(r.cam.indexOf(null) >= 0 ? 'A cadeia travou: não há seta para o símbolo ' + LAB.esc(v.w[r.cam.length - 2]) + ' nesse estado.' : 'Caminho: ' + r.cam.map(function (i) { return m.estados[i].nome; }).join(' → ') + '.')];
+} });
+})();
+</script>
+</body>
+</html>

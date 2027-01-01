@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗄️</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="sqlite/08-update-upsert">
@@ -154,6 +155,44 @@ print(&quot;segunda tentativa com valor antigo aceita:&quot;, cur.rowcount == 1)
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-sky-400 mr-2"></i>Atualizar sem perder a alteração de ninguém</h2>
+<div class="ah-prose">
+<h3>A atualização perdida</h3>
+<p>Dois caixas leem <code>estoque = 10</code>. Cada um vende 1, calcula 9 no programa e grava 9. Foram vendidas duas unidades e o banco registra uma. O defeito não está no SQL, mas no intervalo entre ler e gravar. Há três soluções, da mais simples à mais geral:</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Solução</th><th>Como fica</th><th>Quando usar</th></tr></thead><tbody><tr><td>Atualização relativa</td><td><code>SET estoque = estoque - 1</code></td><td>contadores e saldos</td></tr><tr><td>Relativa com condição</td><td><code>... WHERE id = ? AND estoque &gt;= 1</code></td><td>quando existe um limite</td></tr><tr><td>Versão (otimista)</td><td><code>... SET ..., versao = versao + 1 WHERE id = ? AND versao = ?</code></td><td>edição em tela, demorada</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>Nas duas últimas, o programa <strong>precisa</strong> olhar quantas linhas mudaram. Zero linhas significa: outra pessoa chegou antes, ou o limite foi atingido. Ignorar esse número reintroduz o defeito.</p>
+<h3>UPSERT e idempotência</h3>
+<p>Uma operação é <strong>idempotente</strong> quando repeti-la não muda o resultado. Redes falham, e clientes repetem pedidos sem saber se o primeiro chegou. <code>INSERT ... ON CONFLICT DO UPDATE SET preco = excluded.preco</code> pode rodar duas vezes sem dano. Já <code>SET visitas = visitas + 1</code> não pode.</p>
+<h3>Atualizar com dados de outra tabela</h3>
+<p><code>UPDATE livro SET preco = n.preco FROM novo_preco n WHERE n.isbn = livro.isbn</code> aplica uma lista inteira de uma vez (SQLite 3.33 ou mais novo).</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> <code>INSERT OR REPLACE</code> não é UPSERT: ele <strong>apaga</strong> a linha e insere outra. As colunas que você não informou voltam ao valor padrão, e um <code>ON DELETE CASCADE</code> pode levar os filhos junto.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: a corrida entre dois caixas" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-sky-400 mr-2"></i>Laboratório: a corrida entre dois caixas</h2>
+<div class="ah-prose">
+<p>Veja a alteração se perder e, em seguida, treine as versões seguras no banco.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-sky-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. O programa faz o UPDATE com <code>versao = 7</code> e recebe 0 linhas alteradas. O que mostrar ao usuário?</summary><div><div class="ah-prose">
+<p>Outra pessoa alterou o registro depois que ele abriu a tela. Recarregue os dados, mostre o que mudou e deixe-o decidir. Repetir o UPDATE com a versão nova, sem avisar, apagaria o trabalho do outro.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. "Marcar pedido como pago" é idempotente? E "creditar R$ 10"?</summary><div><div class="ah-prose">
+<p>A primeira é: <code>SET pago = 1</code> duas vezes dá no mesmo. A segunda, não. Para torná-la segura, grave cada crédito com um identificador <code>UNIQUE</code> da operação: a repetição viola a restrição e é ignorada.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="exercicios" data-toc="Exercícios" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen text-sky-400 mr-2"></i>Exercícios</h2>
   <div class="ah-prose">
@@ -186,5 +225,18 @@ print(&quot;segunda tentativa com valor antigo aceita:&quot;, cur.rowcount == 1)
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+const q=(a,b,e,t,p)=>({t,v:[{rot:'Caixa 1',caixas:a},{rot:'Caixa 2',caixas:b},{rot:'Banco',caixas:[['estoque = '+e,'info']]}],p});
+const h=document.getElementById('lab-tema');h.innerHTML='<div id="lj"></div><div id="ls" class="mt-5"></div>';
+LAB.passos('lj',[q([],[],10,'Há 10 unidades. Dois caixas vendem ao mesmo tempo.'),q([['leu 10','on']],[],10,'O caixa 1 lê o estoque.'),q([['leu 10','']],[['leu 10','on']],10,'O caixa 2 também lê, antes de o primeiro gravar.'),q([['leu 10',''],['grava 9','on']],[['leu 10','']],9,'O caixa 1 calcula 10 − 1 e grava 9.',{q:'O caixa 2 agora grava. Qual será o estoque final?',ops:['8','9','10'],c:1,e:'Ele calcula com o valor antigo que leu: 10 − 1 = 9.'}),q([['leu 10',''],['gravou 9','']],[['leu 10',''],['grava 9','bad']],9,'Duas vendas, e o estoque caiu uma vez. A primeira alteração foi <strong>perdida</strong>.'),q([['SET estoque = estoque − 1','ok']],[['SET estoque = estoque − 1','ok']],8,'Com a atualização relativa, a conta é feita pelo banco, sobre o valor do momento. O resultado é 8.')]);
+LAB.sql('ls',{seed:LAB.BIBLIOTECA+"CREATE TABLE produto (id INTEGER PRIMARY KEY, nome TEXT UNIQUE, estoque INTEGER NOT NULL, versao INTEGER NOT NULL DEFAULT 1);INSERT INTO produto VALUES (1,'caneta',10,1),(2,'caderno',0,4);",inicial:'SELECT * FROM produto;',missoes:[
+{e:'Venda uma unidade de cada produto que tenha estoque, e só deles.',dica:'Ponha a condição do estoque no WHERE.',sol:'UPDATE produto SET estoque = estoque - 1 WHERE estoque >= 1;',confere:'SELECT nome, estoque FROM produto ORDER BY id;'},
+{e:'Receba 5 canetas e 8 borrachas com um único INSERT: some ao estoque se o produto já existir.',dica:'ON CONFLICT (nome) DO UPDATE SET estoque = estoque + excluded.estoque',sol:"INSERT INTO produto (nome, estoque) VALUES ('caneta', 5), ('borracha', 8) ON CONFLICT (nome) DO UPDATE SET estoque = estoque + excluded.estoque;",confere:'SELECT nome, estoque FROM produto ORDER BY nome;'},
+{e:'Renomeie o produto 2 para "caderno A4" somente se a versão ainda for 4, e avance a versão.',dica:'A versão lida entra no WHERE.',sol:"UPDATE produto SET nome = 'caderno A4', versao = versao + 1 WHERE id = 2 AND versao = 4;",confere:'SELECT * FROM produto ORDER BY id;'}]})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

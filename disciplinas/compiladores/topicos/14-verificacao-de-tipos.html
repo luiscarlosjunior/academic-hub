@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Verificação e inferência de tipos · Compiladores · AcademicHub</title>
+<meta name="description" content="Verificação de tipos em compiladores: expressões de tipo, regras, equivalência, coerção, sobrecarga, polimorfismo, inferência por unificação e segurança de tipos.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/14-verificacao-de-tipos">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-scale-balanced text-fuchsia-400 mr-2"></i>Um tipo é uma promessa</h2>
+<div class="ah-prose">
+<p>Na memória, tudo são bits. O padrão <code>01000001</code> pode ser o número 65, a letra A ou parte de um endereço. O <strong>tipo</strong> diz como interpretar e quais operações fazem sentido. Verificar tipos é conferir, antes de executar, que ninguém vai multiplicar uma letra por um endereço.</p>
+<p>Isso elimina uma classe inteira de erros com custo zero na execução. E ajuda o gerador de código: ele só sabe qual instrução de soma usar (inteira ou real) porque conhece os tipos.</p>
+</div>
+</section>
+
+<section id="regras" data-toc="As regras sobem pela árvore" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-arrow-up text-sky-400 mr-2"></i>Regras que sobem pela árvore</h2>
+<div class="ah-prose">
+<p>O tipo de uma expressão é um atributo sintetizado (tópico 12). Cada operador tem uma regra:</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Expressão</th><th>Exige</th><th>Tipo do resultado</th></tr></thead><tbody><tr><td><code>42</code></td><td></td><td><code>int</code></td></tr><tr><td><code>3.14</code></td><td></td><td><code>float</code></td></tr><tr><td><code>x</code></td><td>x declarada</td><td>o da declaração</td></tr><tr><td><code>a + b</code></td><td>os dois numéricos</td><td>o <strong>maior</strong> dos dois</td></tr><tr><td><code>a &lt; b</code></td><td>os dois numéricos</td><td><code>bool</code></td></tr><tr><td><code>a &amp;&amp; b</code></td><td>os dois <code>bool</code></td><td><code>bool</code></td></tr><tr><td><code>f(a)</code></td><td>f é função; <code>a</code> cabe no parâmetro</td><td>o retorno de f</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>Em notação formal, usada em artigos, a regra da soma fica assim. Lê-se de cima para baixo: "se isto, então aquilo".</p>
+</div>
+<pre class="ah-code my-4"><code>  Γ ⊢ a : int      Γ ⊢ b : int
+  ─────────────────────────────
+         Γ ⊢ a + b : int</code></pre>
+<div class="ah-prose">
+<p>Γ (gama) é a tabela de símbolos. A frase diz: "se, com estas declarações, <em>a</em> é int e <em>b</em> é int, então <em>a + b</em> é int". Parece difícil e é só a tabela acima escrita de outro jeito.</p>
+</div>
+<div id="lab-tipos" class="my-4"></div>
+</section>
+
+<section id="coercao" data-toc="Conversões" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-right-left text-emerald-400 mr-2"></i>Conversões: implícitas e explícitas</h2>
+<div class="ah-prose">
+<p>Em <code>preco + 1</code>, com <code>preco</code> real, a máquina não tem instrução que some um real e um inteiro. O compilador insere uma conversão. Quando ele faz sozinho, chama-se <strong>coerção</strong>; quando você escreve, é um <em>cast</em>.</p>
+<p>Ele organiza os tipos em uma hierarquia e sempre converte para <strong>cima</strong>:</p>
+</div>
+<pre class="ah-code my-4"><code>byte → short → int → long → float → double      alargamento: automático
+double → int                                     estreitamento: só se você pedir</code></pre>
+<div class="ah-prose">
+<p>O alargamento costuma preservar o valor. O estreitamento perde informação, e por isso Java exige que você escreva <code>(int)</code>. C faz calado, e muitos erros nascem daí.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> "Alargar" nem sempre é exato. Um <code>int</code> de 32 bits tem até 10 dígitos; um <code>float</code> de 32 bits guarda cerca de 7. Em Java, <code>(float) 16777217</code> vale 16777216.</div></div>
+<div class="ah-prose">
+<p>Outro clássico é <code>1 / 2 * 3.0</code>. A árvore calcula <code>1 / 2</code> primeiro, com dois inteiros: dá 0. A conversão para real só acontece na multiplicação, tarde demais. O tipo é decidido <strong>em cada nó</strong>, e não pela expressão toda.</p>
+</div>
+</section>
+
+<section id="equivalencia" data-toc="Quando dois tipos são iguais" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-equals text-amber-400 mr-2"></i>Quando dois tipos são "o mesmo"?</h2>
+<pre class="ah-code my-4"><code>struct Metros { double v; };
+struct Reais  { double v; };</code></pre>
+<div class="ah-prose">
+<ul><li><strong>Equivalência de nome</strong>: são diferentes, porque os nomes são diferentes. É a regra de C, Java e Rust para estruturas. Evita somar metros com reais.</li><li><strong>Equivalência estrutural</strong>: são iguais, porque a forma é igual. É a regra de TypeScript e das interfaces de Go. Facilita juntar código que não se conhecia.</li></ul>
+<p>Nenhuma é melhor. A escolha define o "jeito" da linguagem.</p>
+</div>
+</section>
+
+<section id="sobrecarga" data-toc="Um nome, várias funções" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-clone text-violet-400 mr-2"></i>Um nome, vários significados</h2>
+<div class="ah-prose">
+<ul><li><strong>Sobrecarga</strong>: funções diferentes com o mesmo nome. <code>+</code> soma inteiros, soma reais e junta textos. O compilador escolhe pelos tipos dos argumentos.</li><li><strong>Polimorfismo paramétrico</strong>: <strong>uma</strong> função que serve para qualquer tipo. <code>tamanho(lista)</code> não se importa com o que há na lista. São os <em>generics</em>.</li></ul>
+<p>A sobrecarga é resolvida durante a verificação: o compilador reúne as candidatas, elimina as que não aceitam os argumentos e fica com a mais específica. Se sobram duas, é ambíguo, e o erro aparece.</p>
+</div>
+</section>
+
+<section id="inferencia" data-toc="Inferência" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-wand-magic text-rose-400 mr-2"></i>Inferência: descobrir sem que ninguém diga</h2>
+<div class="ah-prose">
+<p>Em <code>let x = 3</code>, o tipo é óbvio. Linguagens como ML, Haskell e Rust vão muito além. Considere:</p>
+</div>
+<pre class="ah-code my-4"><code>fun aplica(f, x) = f(x) + 1</code></pre>
+<div class="ah-prose">
+<p>Ninguém escreveu tipo algum. Mesmo assim:</p>
+<ol><li>Dê um nome ao que não se sabe: <code>f : α</code>, <code>x : β</code>, resultado <code>: γ</code>.</li><li>Leia as pistas. <code>f(x)</code> só faz sentido se f for uma função que recebe o tipo de x: α = β → δ.</li><li><code>f(x) + 1</code> exige que o resultado seja inteiro: δ = int, e γ = int.</li><li>Nada mais limita β. Resultado: <code>aplica : (β → int, β) → int</code>, para <strong>qualquer</strong> β.</li></ol>
+<p>Resolver essas equações chama-se <strong>unificação</strong>. O algoritmo compara duas expressões de tipo e descobre o que as variáveis precisam ser:</p>
+<ul><li>variável com qualquer coisa: a variável <strong>passa a ser</strong> aquilo;</li><li>construtor com o mesmo construtor: unifique as partes;</li><li>construtores diferentes (<code>int</code> e <code>lista</code>): <strong>erro de tipo</strong>;</li><li>variável dentro dela mesma (α = lista(α)): erro, pois o tipo seria infinito.</li></ul>
+</div>
+<div id="lab-unifica" class="my-4"></div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> É um sudoku. Cada pista elimina possibilidades. Se sobra um valor, está resolvido. Se sobra contradição, o programa tem erro de tipo. Se sobra liberdade, a função é genérica.</div></div>
+</section>
+
+<section id="seguranca" data-toc="Estático, dinâmico, forte e fraco" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-shield-halved text-teal-400 mr-2"></i>Estático, dinâmico, forte, fraco</h2>
+<div class="ah-prose">
+<p>São dois eixos independentes:</p>
+<ul><li><strong>Estático ou dinâmico</strong>: <em>quando</em> se verifica. Java, antes de executar. Python, durante.</li><li><strong>Forte ou fraco</strong> (termos informais): <em>quanto</em> se permite misturar. Python recusa <code>"3" + 4</code>. JavaScript devolve <code>"34"</code>. C deixa ler um <code>float</code> como se fosse <code>int</code>.</li></ul>
+<p>Python é dinâmico e forte. C é estático e fraco. A propriedade formal que interessa é a <strong>segurança de tipos</strong>: um programa aceito nunca aplica uma operação a um valor do tipo errado.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Todo verificador estático recusa alguns programas que funcionariam. Em Java, <code>int x = true ? 1 : "a";</code> é recusado, embora o texto nunca seja usado. É o preço de decidir sem executar.</div></div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Com <code>int i; float f; bool b;</code>, qual é o tipo de cada expressão, ou qual é o erro? (a) <code>i / 2 + f</code> (b) <code>i &lt; f &amp;&amp; b</code> (c) <code>b + 1</code> (d) <code>-(i &lt; 3)</code></summary><div><div class="ah-prose">
+<p>(a) <code>i / 2</code> é <strong>int</strong>; somado a float, converte e dá <strong>float</strong>. Atenção: a divisão foi inteira. (b) <code>i &lt; f</code> é bool (com i convertido); <code>bool &amp;&amp; bool</code> é <strong>bool</strong>. (c) <strong>Erro</strong> na Mini e em Java: <code>+</code> não aceita bool. Em C valeria, porque bool é inteiro. (d) <strong>Erro</strong>: o menos unário exige número.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Unifique <code>lista(α) → α</code> com <code>β → int</code>.</summary><div><div class="ah-prose">
+<p>As duas são funções: unifique parâmetro com parâmetro e retorno com retorno. <code>lista(α) = β</code> dá β = lista(α). <code>α = int</code> dá α = int. Substituindo: β = lista(int). O tipo comum é <code>lista(int) → int</code>.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Por que <code>α</code> não unifica com <code>α → int</code>?</summary><div><div class="ah-prose">
+<p>Porque α teria de ser igual a <code>α → int</code>, que contém α, que é <code>(α → int) → int</code>, e assim sem fim. É a <strong>verificação de ocorrência</strong>. Na prática, aparece quando uma função é aplicada a si mesma, como em <code>f(f)</code>.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório de tipos, encontre uma expressão em que trocar a ordem de dois operandos muda o valor por causa da divisão inteira.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Escreva a função <code>tipo(no, tabela)</code> em Python para <code>int</code>, <code>float</code>, <code>bool</code>, <code>+</code>, <code>&lt;</code> e <code>&amp;&amp;</code>. São cerca de 25 linhas.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Compile em Java e em C: <code>int x = 3.9;</code>. Compare os resultados e explique cada decisão de projeto.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Em TypeScript, declare duas interfaces com os mesmos campos e nomes diferentes. Atribua uma à outra. Repita em Java com classes.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Seções 6.3 e 6.5.</li>
+<li class="text-slate-300 leading-relaxed">PIERCE, Benjamin C. <em>Types and Programming Languages</em>. MIT Press, 2002. Capítulos 8, 9 e 22. <a class="ah-cita" href="https://www.cis.upenn.edu/~bcpierce/tapl/" target="_blank" rel="noopener">Página do livro</a>.</li>
+<li class="text-slate-300 leading-relaxed">MILNER, Robin. A Theory of Type Polymorphism in Programming. <em>Journal of Computer and System Sciences</em>, v. 17, n. 3, p. 348-375, 1978. <a class="ah-cita" href="https://doi.org/10.1016/0022-0000%2878%2990014-4" target="_blank" rel="noopener">doi.org/10.1016/0022-0000(78)90014-4</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Em Java, quanto vale 1 / 2 * 4.0?</p>
+<button class="ah-quiz-opt">2.0</button>
+<button class="ah-quiz-opt">0.0</button>
+<button class="ah-quiz-opt">2</button>
+<button class="ah-quiz-opt">Erro de tipo</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">1 / 2 é divisão inteira e dá 0. Só depois o 0 é convertido para multiplicar 4.0.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">O que a unificação de lista(α) com lista(int) conclui?</p>
+<button class="ah-quiz-opt">Erro de tipo</button>
+<button class="ah-quiz-opt">α = lista(int)</button>
+<button class="ah-quiz-opt">α = int</button>
+<button class="ah-quiz-opt">Nada, falta informação</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O construtor é o mesmo, então as partes devem ser iguais: α e int.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Uma linguagem considera iguais dois tipos com os mesmos campos e nomes diferentes. Que equivalência ela usa?</p>
+<button class="ah-quiz-opt">De nome</button>
+<button class="ah-quiz-opt">Estrutural</button>
+<button class="ah-quiz-opt">Dinâmica</button>
+<button class="ah-quiz-opt">Por coerção</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O que conta é a forma. TypeScript funciona assim.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+CC.sim('lab-tipos', { controles: [{ id: 'd', r: 'Declarações', texto: true, v: 'int i; float f; bool b;' }, { id: 'e', r: 'Expressão', texto: true, v: 'i / 2 + f * 3 < 10 && b' }], saida: function (v) {
+  var lx = CC.lex(v.d + '\nprint(' + v.e + ');'), p = CC.parse(lx.t), er = lx.erros.concat(p.erros); if (er.length) throw new Error('Sintaxe: ' + er[0].m + '.');
+  var r = CC.checa(p.prog), e = r.prog.cs[r.prog.cs.length - 1].e, conv = 0;
+  var no = function (x) { var f = x.k === 'bin' ? [x.a, x.b] : x.k === 'un' || x.k === 'conv' ? [x.a] : x.k === 'call' ? x.as : []; if (x.k === 'conv') conv++; var bad = x.tp === 'erro'; return { r: x.k === 'bin' || x.k === 'un' ? x.op : x.k === 'conv' ? '(' + x.tp + ')' : x.k === 'num' ? (x.tp === 'bool' ? (x.v ? 'true' : 'false') : String(x.v)) : x.n, s: bad ? 'erro' : x.tp, e: bad ? 'bad' : x.k === 'conv' ? 'warn' : '', f: f.map(no) }; };
+  var a = no(e);
+  return [CC.arvore(a, { dy: 56 }), LAB.cartoes([['tipo da expressão', e.tp === 'erro' ? 'erro' : e.tp, e.tp === 'erro' ? 'bad' : 'ok'], ['conversões inseridas', conv, conv ? 'warn' : '']]), r.erros.length ? LAB.nota(r.erros.map(function (x) { return LAB.esc(x.m); }).join('<br>') + '<br>O tipo <em>erro</em> sobe calado: um só problema, uma só mensagem.', 'bad') : LAB.nota(conv ? 'Em amarelo, as conversões que o compilador acrescentou. Veja em que nó cada uma entrou.' : 'Nenhuma conversão foi necessária.')];
+} });
+CC.roteiro('lab-unifica', { controles: [{ id: 'a', r: 'Tipo 1 (uma letra = variável; use -> , lista(...))', texto: true, v: '(a -> b) -> lista(a) -> lista(b)' }, { id: 'b', r: 'Tipo 2', texto: true, v: '(int -> c) -> d -> lista(bool)' }], quadros: function (v) {
+  var ler = function (s) { var t = s.match(/->|[A-Za-z]+|[(),]/g) || [], i = 0; var f = function () { var a = at(); if (t[i] === '->') { i++; return { c: '->', f: [a, f()] }; } return a; }; var at = function () { var x = t[i++]; if (x === '(') { var r = f(); if (t[i++] !== ')') throw new Error('Falta um “)” em ' + s); return r; } if (!x || !/^[A-Za-z]/.test(x)) throw new Error('Tipo mal escrito: ' + s); if (t[i] === '(') { i++; var as = [f()]; while (t[i] === ',') { i++; as.push(f()); } if (t[i++] !== ')') throw new Error('Falta um “)” em ' + s); return { c: x, f: as }; } return x.length === 1 ? { v: x } : { c: x, f: [] }; }; var r = f(); if (i < t.length) throw new Error('Sobrou texto em ' + s); return r; };
+  var S = {}, res = function (x) { while (x.v && S[x.v]) x = S[x.v]; return x; }, txt = function (x, p) { x = res(x); return x.v ? x.v : x.c === '->' ? (p ? '(' : '') + txt(x.f[0], 1) + ' → ' + txt(x.f[1]) + (p ? ')' : '') : x.f.length ? x.c + '(' + x.f.map(function (y) { return txt(y); }).join(', ') + ')' : x.c; };
+  var cru = function (x) { return x.v ? x.v : x.c === '->' ? (x.f[0].c === '->' ? '(' + cru(x.f[0]) + ')' : cru(x.f[0])) + ' → ' + cru(x.f[1]) : x.f.length ? x.c + '(' + x.f.map(cru).join(', ') + ')' : x.c; };
+  var tem = function (n, x) { x = res(x); return x.v ? x.v === n : x.f.some(function (y) { return tem(n, y); }); };
+  var A = ler(v.a), B = ler(v.b), fila = [[A, B]], Q = [], ok = true;
+  var q = function (t, on) { Q.push({ t: t, v: [{ rot: 'Equações por resolver', cod: fila.length ? fila.map(function (p) { return cru(p[0]) + '   =   ' + cru(p[1]); }) : ['(nenhuma)'], em: on ? 0 : -1 }, { rot: 'O que já se sabe', tab: { c: ['variável', 'tipo'], l: Object.keys(S).map(function (k) { return [k, txt(S[k])]; }) } }] }); };
+  q('Os dois tipos precisam ser o mesmo. Esta é a primeira equação.', 1);
+  while (fila.length && ok) { var p = fila[0], x = res(p[0]), y = res(p[1]), m; 
+    if (x.v && x.v === y.v) m = 'É a mesma variável dos dois lados: nada a fazer.';
+    else if (x.v || y.v) { var a = x.v ? x : y, b = x.v ? y : x; if (tem(a.v, b)) { q('<strong>Erro:</strong> <code>' + a.v + '</code> aparece dentro de <code>' + LAB.esc(txt(b)) + '</code>. O tipo seria infinito.', 1); ok = false; break; } S[a.v] = b; m = 'Variável com um tipo: <code>' + a.v + '</code> passa a ser <code>' + LAB.esc(txt(b)) + '</code>.'; }
+    else if (x.c !== y.c || x.f.length !== y.f.length) { q('<strong>Erro de tipo:</strong> <code>' + LAB.esc(txt(x)) + '</code> e <code>' + LAB.esc(txt(y)) + '</code> têm construtores diferentes.', 1); ok = false; break; }
+    else m = x.f.length ? 'Mesmo construtor <code>' + LAB.esc(x.c) + '</code> dos dois lados: compara as partes, uma a uma.' : '<code>' + x.c + '</code> com <code>' + x.c + '</code>: combina.';
+    fila.shift(); if (!x.v && !y.v) fila = x.f.map(function (z, i) { return [z, y.f[i]]; }).concat(fila); q(m, 1); }
+  if (ok) q('<strong>Unificou.</strong> O tipo comum é <code>' + LAB.esc(txt(A)) + '</code>.');
+  return Q;
+} });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Um compilador inteiro, da fonte à execução · Compiladores · AcademicHub</title>
+<meta name="description" content="Projeto integrador de compiladores: compilador completo da linguagem Mini com todas as fases visíveis, missões práticas, roteiro de implementação, testes diferenciais e bootstrapping.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/24-compilador-completo">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-trophy text-fuchsia-400 mr-2"></i>Juntando as peças</h2>
+<div class="ah-prose">
+<p>Você viu as fases uma a uma. Agora elas trabalham juntas. O compilador abaixo é real: lê programas em <strong>Mini</strong>, verifica, otimiza, aloca registradores, gera código para a máquina do tópico 19 e executa o resultado.</p>
+<p>A gramática completa da linguagem cabe em uma tela:</p>
+</div>
+<pre class="ah-code my-4"><code>programa → { função | comando }
+função   → tipo id ( [ tipo id { , tipo id } ] ) bloco
+bloco    → { { comando } }                            as chaves externas são do texto
+comando  → tipo id [ = expr ] ;  |  id = expr ;  |  id ( [ expr { , expr } ] ) ;
+         | if ( expr ) comando [ else comando ]
+         | while ( expr ) comando
+         | print ( expr ) ;  |  return expr ;  |  bloco
+expr     → e { || e }          e  → ig { &amp;&amp; ig }
+ig       → rel { (== | !=) rel }
+rel      → ad { (&lt; | &lt;= | &gt; | &gt;=) ad }
+ad       → mu { (+ | -) mu }   mu → un { (* | / | %) un }
+un       → (- | !) un | num | true | false | id | id ( args ) | ( expr )
+tipo     → int | float | bool</code></pre>
+<div class="ah-prose">
+<p>Reconheça o que estudou: um nível por precedência (tópico 5), sem recursão à esquerda (tópico 7), pronta para o descendente recursivo (tópico 2).</p>
+</div>
+</section>
+
+<section id="compilador" data-toc="O compilador" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-laptop-code text-sky-400 mr-2"></i>O compilador, aberto</h2>
+<div class="ah-prose">
+<p>Escolha um exemplo ou escreva o seu. Todas as fases aparecem, na ordem. Mude o número de registradores e veja <strong>quais</strong> fases reagem e quais não.</p>
+</div>
+<div id="lab-tudo" class="my-4"></div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> Percorra o resultado de trás para a frente: escolha uma instrução de máquina e descubra de que linha do fonte ela veio. É o que um <strong>depurador</strong> faz. Para isso, o compilador real guarda a linha de origem de cada instrução.</div></div>
+</section>
+
+<section id="missoes" data-toc="Missões" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-gamepad text-emerald-400 mr-2"></i>Missões</h2>
+<div class="ah-prose">
+<p>Cada missão exige dominar uma fase. O verificador confere sozinho.</p>
+</div>
+<div id="lab-missoes" class="my-4"></div>
+</section>
+
+<section id="projeto" data-toc="Roteiro de projeto" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-map text-amber-400 mr-2"></i>Um roteiro para construir o seu</h2>
+<div class="ah-prose">
+<p>A ordem abaixo foi pensada para que você tenha <strong>sempre algo funcionando</strong>. Não avance sem testar.</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Etapa</th><th>O que fazer</th><th>Pronto quando</th><th>Tópicos</th></tr></thead><tbody><tr><td>1</td><td>calculadora: números, <code>+ - * /</code>, parênteses</td><td><code>2 + 3 * 4</code> dá 14</td><td>2, 3</td></tr><tr><td>2</td><td>árvore abstrata e um interpretador dela</td><td>a árvore pode ser impressa</td><td>7, 12</td></tr><tr><td>3</td><td>variáveis, <code>print</code>, erros com linha</td><td>três erros saem de uma vez</td><td>11, 13</td></tr><tr><td>4</td><td><code>if</code>, <code>while</code>, comparações</td><td>calcula o fatorial com laço</td><td>16</td></tr><tr><td>5</td><td>tipos e conversões</td><td><code>1 + true</code> é recusado</td><td>14</td></tr><tr><td>6</td><td>código de três endereços e um executor dele</td><td>mesmos resultados da etapa 2</td><td>15, 16</td></tr><tr><td>7</td><td>funções e recursão</td><td><code>fib(20)</code> dá 6765</td><td>17</td></tr><tr><td>8</td><td>dobra de constantes e código morto</td><td>menos instruções, mesma saída</td><td>21</td></tr><tr><td>9</td><td>um alvo real: WebAssembly, LLVM IR ou <em>bytecode</em> da JVM</td><td>roda fora do seu programa</td><td>19, 20</td></tr></tbody></table></div>
+<div class="ah-prose">
+<h3>Conselhos de quem já errou</h3>
+<p>- <strong>Interprete a árvore antes de gerar código.</strong> O interpretador vira o juiz: qualquer divergência é defeito do gerador. - <strong>Guarde a linha em todo nó</strong> desde o primeiro dia. Acrescentar depois dói. - <strong>Comece com menos recursos.</strong> Uma linguagem pequena e terminada ensina mais que uma grande pela metade. - <strong>Não escreva um montador.</strong> Gere texto e use uma ferramenta existente.</p>
+</div>
+</section>
+
+<section id="testes" data-toc="Testar um compilador" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-vial text-violet-400 mr-2"></i>Como confiar em um compilador?</h2>
+<div class="ah-prose">
+<p>Um erro em um compilador se espalha por todos os programas que ele compila. Três técnicas, da mais simples à mais poderosa:</p>
+<ol><li><strong>Exemplos com resposta conhecida.</strong> Um arquivo por recurso da linguagem, com a saída esperada. Todo defeito corrigido vira um exemplo novo.</li><li><strong>Teste diferencial.</strong> Gere programas <strong>ao acaso</strong> e compare duas implementações: com e sem otimização, ou o seu compilador e outro. Se as saídas diferem, pelo menos um está errado. A ferramenta Csmith encontrou mais de 300 defeitos em compiladores de C, inclusive no GCC e no LLVM.</li><li><strong>Prova formal.</strong> O CompCert é um compilador de C cuja correção foi demonstrada com um assistente de provas.</li></ol>
+<p>O compilador desta página é testado pela segunda técnica: centenas de programas sorteados são executados sem otimização, com otimização, na máquina com poucos registradores e em JavaScript. As quatro saídas precisam ser iguais. O código está em <code>ferramentas/testar-compiladores.js</code>, no repositório.</p>
+</div>
+<div id="lab-acaso" class="my-4"></div>
+</section>
+
+<section id="bootstrap" data-toc="Compilar o compilador" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-egg text-rose-400 mr-2"></i>Quem compila o compilador?</h2>
+<div class="ah-prose">
+<p>O compilador de C é escrito em C. O de Rust, em Rust. Como isso começa? Com o <strong>bootstrapping</strong>:</p>
+<ol><li>Escreva um compilador mínimo da linguagem nova em uma linguagem existente.</li><li>Reescreva-o na <strong>própria</strong> linguagem nova e compile com o do passo 1.</li><li>Compile o novo com ele mesmo. A partir daí, cada versão compila a seguinte.</li></ol>
+<p>Um teste clássico: compile o compilador com ele mesmo <strong>duas vezes</strong>. Os dois binários devem ser idênticos.</p>
+<p>Ken Thompson usou essa ideia em 1984 para mostrar algo perturbador. Um compilador pode inserir uma porta dos fundos nos programas que compila, <strong>e em si mesmo</strong> quando se recompila. O código-fonte fica limpo, e o defeito sobrevive. Ler o fonte não basta para confiar em um programa.</p>
+</div>
+</section>
+
+<section id="depois" data-toc="Para onde ir" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-compass text-teal-400 mr-2"></i>Para onde ir depois</h2>
+<div class="ah-prose">
+<ul><li><strong>Construir uma linguagem completa</strong>: <em>Crafting Interpreters</em>, de Robert Nystrom, leva você de zero a uma máquina virtual com coletor de lixo.</li><li><strong>Usar o LLVM</strong>: o tutorial <em>Kaleidoscope</em> gera código de máquina real em poucas centenas de linhas.</li><li><strong>Ler código de verdade</strong>: o compilador de Go e o TCC são pequenos o bastante para estudar.</li><li><strong>Análise estática e segurança</strong>: as técnicas do tópico 22 estão por trás de ferramentas que encontram defeitos sem executar o programa.</li><li><strong>Compiladores para aprendizado de máquina</strong>: TVM, XLA e MLIR aplicam estas mesmas ideias a redes neurais.</li></ul>
+</div>
+<div class="ah-callout ah-callout-ok my-4"><i class="fa-solid fa-circle-check mt-1" aria-hidden="true"></i><div><strong>Guarde isto.</strong> Um compilador é um programa como outro qualquer: dados entram, são transformados em etapas e saem. O que assustava no primeiro tópico era só a quantidade de etapas.</div></div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Você troca o número de registradores de 8 para 3 no laboratório. Quais fases mudam de saída? E a saída do programa?</summary><div><div class="ah-prose">
+<p>Só a <strong>geração de código</strong>: aparecem mais <code>LD</code> e <code>ST</code>. Léxica, sintática, semântica, código intermediário e otimização não conhecem a máquina. A saída do programa <strong>não pode</strong> mudar.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Para acrescentar o operador <code>^</code> (potência) à Mini, que fases precisam mudar?</summary><div><div class="ah-prose">
+<p><strong>Léxica</strong>: reconhecer <code>^</code>. <strong>Sintática</strong>: um nível novo, acima da multiplicação, agrupando à direita. <strong>Semântica</strong>: exigir números e definir o tipo. <strong>Intermediário</strong>: uma instrução nova ou uma chamada a uma função de potência. <strong>Otimização</strong>: nada é obrigatório, mas a dobra de constantes pode incluir o operador. <strong>Geração</strong>: se virou chamada, nada. É um bom exercício de projeto escolher a opção que muda menos fases.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Duas versões do compilador discordam em um programa sorteado de 200 linhas. Como achar o defeito?</summary><div><div class="ah-prose">
+<p><strong>Reduza</strong> o programa: retire metade das linhas e veja se a divergência continua. Repita até que qualquer retirada a elimine. Sobram poucas linhas. Depois desligue os passes de otimização um a um: o passe cuja ausência faz a divergência sumir é o suspeito. Ferramentas como o C-Reduce automatizam a primeira parte.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Complete as seis missões. Nas de otimização, tente resolver com o menor programa possível.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Siga o roteiro até a etapa 4, na linguagem que preferir. Publique o repositório com um arquivo de testes por recurso.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Estude <code>assets/js/compiladores.js</code>, no repositório deste site: é o compilador que você acabou de usar. Acrescente o <code>for</code> só na análise sintática, traduzindo-o para <code>while</code>.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Escreva um gerador de programas aleatórios para a sua linguagem e compare a árvore interpretada com o código gerado. Quanto tempo até o primeiro defeito aparecer?</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Apêndice A: um front-end completo; seção 1.2.</li>
+<li class="text-slate-300 leading-relaxed">NYSTROM, Robert. <em>Crafting Interpreters</em>. 2021. <a class="ah-cita" href="https://craftinginterpreters.com/" target="_blank" rel="noopener">Leitura livre</a>.</li>
+<li class="text-slate-300 leading-relaxed">LLVM PROJECT. <em>My First Language Frontend with LLVM Tutorial</em> (Kaleidoscope). <a class="ah-cita" href="https://llvm.org/docs/tutorial/MyFirstLanguageFrontend/index.html" target="_blank" rel="noopener">Leitura livre</a>.</li>
+<li class="text-slate-300 leading-relaxed">YANG, Xuejun et al. Finding and Understanding Bugs in C Compilers. <em>PLDI</em>, 2011. <a class="ah-cita" href="https://doi.org/10.1145/1993498.1993532" target="_blank" rel="noopener">doi.org/10.1145/1993498.1993532</a>.</li>
+<li class="text-slate-300 leading-relaxed">THOMPSON, Ken. Reflections on Trusting Trust. <em>Communications of the ACM</em>, v. 27, n. 8, p. 761-763, 1984. <a class="ah-cita" href="https://doi.org/10.1145/358198.358210" target="_blank" rel="noopener">doi.org/10.1145/358198.358210</a>.</li>
+<li class="text-slate-300 leading-relaxed">LEROY, Xavier. Formal Verification of a Realistic Compiler. <em>Communications of the ACM</em>, v. 52, n. 7, p. 107-115, 2009. <a class="ah-cita" href="https://doi.org/10.1145/1538788.1538814" target="_blank" rel="noopener">doi.org/10.1145/1538788.1538814</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Por que escrever um interpretador da árvore antes do gerador de código?</p>
+<button class="ah-quiz-opt">Porque é obrigatório</button>
+<button class="ah-quiz-opt">Porque o interpretador é mais rápido</button>
+<button class="ah-quiz-opt">Porque ele serve de referência para conferir o código gerado</button>
+<button class="ah-quiz-opt">Porque dispensa a análise semântica</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Duas implementações da mesma linguagem devem concordar. Quando discordam, há um defeito, e o interpretador costuma ser o mais simples de acertar.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">O que é teste diferencial?</p>
+<button class="ah-quiz-opt">Comparar o tempo de duas versões</button>
+<button class="ah-quiz-opt">Executar o mesmo programa em duas implementações e comparar os resultados</button>
+<button class="ah-quiz-opt">Testar só as linhas alteradas</button>
+<button class="ah-quiz-opt">Derivar os casos de teste da gramática</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Não é preciso saber a resposta certa: basta que as implementações não concordem para haver um defeito.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="0">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">O que demonstrou Ken Thompson em Reflections on Trusting Trust?</p>
+<button class="ah-quiz-opt">Que um compilador adulterado pode se perpetuar mesmo com o código-fonte limpo</button>
+<button class="ah-quiz-opt">Que C não é seguro</button>
+<button class="ah-quiz-opt">Que todo compilador tem erros</button>
+<button class="ah-quiz-opt">Que provas formais são impossíveis</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O binário do compilador insere o defeito sempre que recompila a si mesmo. O fonte não mostra nada.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+var EX = {
+  fat: 'int fat(int n) {\n  if (n <= 1) return 1;\n  return n * fat(n - 1);\n}\nint i = 1;\nwhile (i <= 6) {\n  print(fat(i));\n  i = i + 1;\n}',
+  tot: 'float preco = 120.0;\nfloat taxa = 0.5;\nfloat total = preco + taxa * 60;\nprint(total);',
+  mdc: 'int mdc(int a, int b) {\n  while (b != 0) {\n    int r = a % b;\n    a = b;\n    b = r;\n  }\n  return a;\n}\nprint(mdc(1071, 462));',
+  pri: 'int n = 2;\nwhile (n < 30) {\n  int d = 2;\n  bool primo = true;\n  while (d * d <= n && primo) {\n    if (n % d == 0) primo = false;\n    d = d + 1;\n  }\n  if (primo) print(n);\n  n = n + 1;\n}',
+  err: 'int x = 1;\nfloat y = x + 2.5;\nbool z = x + y;\nint x = 3;\nprint(w);' };
+var lin = function (c, t) { return c.map(function (x) { var r = t === CC.txtM ? x.length === 1 && /:$/.test(x[0]) : x.o === 'rot'; return (r ? '' : '  ') + t(x); }); }, dob = function (t, h, ab) { return '<details' + (ab ? ' open' : '') + ' class="ah-exerc" style="margin:0"><summary>' + t + '</summary><div style="padding:.6rem 0;display:flex;flex-direction:column;gap:.7rem">' + h + '</div></details>'; };
+CC.sim('lab-tudo', { controles: [{ id: 'k', r: 'Programa', ops: [['fat', 'fatorial recursivo'], ['tot', 'total = preco + taxa * 60'], ['mdc', 'MDC de Euclides'], ['pri', 'números primos'], ['err', 'com erros semânticos'], ['meu', 'o meu, abaixo']], v: 'fat' }, { id: 'r', r: 'Registradores', min: 3, max: 10, passo: 1, v: 4 }, { id: 's', r: 'Meu programa (escolha “o meu”)', area: 8, v: 'int dobro(int x) { return x * 2; }\nprint(dobro(21));' }], saida: function (v) {
+  var s = v.k === 'meu' ? v.s : EX[v.k], r = CC.compila(s, +v.r), H = [], V = function (x) { return LAB.vis(x); };
+  H.push(V({ rot: 'Fonte', cod: s.split('\n') }));
+  if (r.erros.length) H.push(V({ rot: r.erros.length + ' erro(s)', tab: { c: ['linha', 'fase', 'mensagem'], l: r.erros.map(function (e) { return [e.l, e.fase, e.m]; }) } }));
+  H.push(dob('1. Léxica: ' + (r.toks.length - 1) + ' tokens', V({ caixas: r.toks.slice(0, 120).map(function (t) { return [t.v, t.t === 'id' ? 'info' : t.t === 'num' ? 'warn' : /^[a-z]/.test(t.t) ? 'on' : '']; }) })));
+  H.push(dob('2. Sintática: a árvore', V(CC.arvore(CC.daProg(r.arv), { dy: 46 }))));
+  if (r.sem) H.push(dob('3. Semântica: nomes e tipos', V({ tab: { c: ['linha', 'evento', 'nome', 'detalhe'], l: r.sem.log.filter(function (x) { return x.ev === 'declara' || x.ev === 'usa'; }).slice(0, 60).map(function (x) { return [x.l, x.ev, x.n, x.ev === 'declara' ? x.tp : x.em == null ? 'não encontrada' : 'achada em ' + x.em]; }) } })));
+  if (!r.maq) return H;
+  var a = CC.executa(r.tac), b = CC.executa(r.ot.funcs), m = CC.maquina(r.maq), c = function (F) { return F.map(function (f) { return V({ rot: f.n + '(' + f.ps.join(', ') + ')', cod: lin(f.cod, CC.txtI) }); }).join(''); };
+  H.push(dob('4. Código intermediário: ' + r.tac.reduce(function (t, f) { return t + f.cod.length; }, 0) + ' linhas', c(r.tac)));
+  H.push(dob('5. Otimização: ' + r.ot.hist.length + ' passes com efeito', V({ tab: { c: ['função', 'rodada', 'passe', 'mudanças', 'linhas'], l: r.ot.hist.map(function (h) { return [h.f, h.rod, h.p, h.nota.length, h.antes + ' → ' + h.depois]; }) } }) + c(r.ot.funcs)));
+  H.push(dob('6. Código de máquina com ' + v.r + ' registradores', r.maq.map(function (f) { return V({ rot: f.n + (f.mem.length ? ', com ' + f.mem.join(', ') + ' na memória' : ', todas as variáveis em registradores'), cod: lin(f.cod, CC.txtM) }); }).join(''), true));
+  H.push(V({ rot: 'Saída do programa', caixas: m.saida.length ? m.saida.map(function (x) { return [x, 'ok']; }) : [['nada', 'off']] }));
+  H.push(LAB.cartoes([['executadas, sem otimizar', a.n], ['executadas, otimizado', b.n, 'ok'], ['instruções de máquina', m.n], ['acessos à memória', m.mem]]));
+  return H;
+} });
+(function () {
+  var soma = function (F) { return F.reduce(function (t, f) { return t + f.cod.filter(function (x) { return x.o !== 'rot'; }).length; }, 0); };
+  var M = [
+    ['Erro de contexto', 'Escreva um programa sem erro léxico nem sintático, mas com <strong>dois</strong> erros semânticos.', 'int a = 1;\nprint(a);', function (r) { var s = r.erros.filter(function (e) { return e.fase === 'semântico'; }).length; return [s >= 2 && s === r.erros.length, s + ' erro(s) semântico(s) e ' + (r.erros.length - s) + ' de outras fases']; }],
+    ['Recuperação', 'Faça o analisador sintático relatar <strong>três</strong> erros em uma só passada.', 'int a = ;\nprint(1);', function (r) { var s = r.erros.filter(function (e) { return e.fase === 'sintático'; }).length; return [s >= 3, s + ' erro(s) sintático(s)']; }],
+    ['Sombra', 'Use três variáveis com o <strong>mesmo nome</strong>, em blocos aninhados, e imprima as três.', 'int x = 1;\n{ int x = 2; print(x); }\nprint(x);', function (r) { if (!r.maq) return [false, 'há erros']; var n = {}; r.sem.log.forEach(function (x) { if (x.ev === 'declara') n[x.n] = (n[x.n] || 0) + 1; }); var m = Math.max.apply(null, [0].concat(Object.keys(n).map(function (k) { return n[k]; }))), s = new Set(CC.executa(r.tac).saida).size; return [m >= 3 && s >= 3, 'maior repetição: ' + m + '; valores diferentes impressos: ' + s]; }],
+    ['Dominó', 'Escreva um programa com pelo menos <strong>10</strong> instruções intermediárias que o otimizador reduza a <strong>2</strong> (um <code>print</code> e o <code>return</code>).', 'int a = 2 + 3;\nprint(a);', function (r) { if (!r.maq) return [false, 'há erros']; var a = soma(r.tac), b = soma(r.ot.funcs); return [a >= 10 && b === 2, 'antes: ' + a + '; depois: ' + b]; }],
+    ['Mesa cheia', 'Force um derramamento mesmo com <strong>6</strong> registradores.', 'int a = 1;\nwhile (a < 9) a = a + 1;\nprint(a);', function (r, s) { if (!r.maq) return [false, 'há erros']; var m = CC.compila(s, 6).maq.reduce(function (t, f) { return t.concat(f.mem); }, []); return [m.length > 0, m.length ? 'na memória: ' + m.join(', ') : 'tudo coube em registradores']; }],
+    ['Fora do laço', 'Faça o passe de invariante mover pelo menos <strong>uma</strong> conta para fora de um laço. Dica: o valor precisa ser desconhecido ao compilar, como o parâmetro de uma função.', 'int f(int k) {\n  int i = 0;\n  while (i < 5) i = i + 1;\n  return i;\n}\nprint(f(3));', function (r) { if (!r.maq) return [false, 'há erros']; var h = r.ot.hist.filter(function (x) { return x.p === 'invariante de laço'; }).length; return [h > 0, h + ' conta(s) movida(s)']; }]
+  ];
+  var el = document.getElementById('lab-missoes'), ok = {}; el.innerHTML = '<div></div>';
+  var monta = function (k) { var d = document.createElement('div'); el.innerHTML = ''; el.appendChild(d);
+    CC.sim(d, { controles: [{ id: 'm', r: 'Missão', ops: M.map(function (x, i) { return [String(i), (i + 1) + '. ' + x[0]]; }), v: String(k) }, { id: 's', r: 'Seu programa', area: 8, v: M[k][2] }], saida: function (v) { if (+v.m !== k) { setTimeout(function () { monta(+v.m); }, 0); return ''; } var r = CC.compila(v.s, 4), x; try { x = M[k][3](r, v.s); } catch (e) { x = [false, e.message]; } if (x[0]) ok[k] = 1;
+      return [LAB.nota(M[k][1]), LAB.nota((x[0] ? '<strong>Missão cumprida!</strong> ' : 'Ainda não. ') + LAB.esc(x[1]) + '.', x[0] ? 'ok' : 'warn'), r.erros.length ? { tab: { c: ['linha', 'fase', 'mensagem'], l: r.erros.map(function (e) { return [e.l, e.fase, e.m]; }) } } : '', { rot: 'Missões cumpridas nesta visita', caixas: M.map(function (_, i) { return [i + 1, ok[i] ? 'ok' : 'off']; }) }]; } }); };
+  monta(0);
+})();
+CC.sim('lab-acaso', { controles: [{ id: 'x', r: 'Semente do sorteio', min: 1, max: 99, passo: 1, v: 7 }, { id: 'n', r: 'Comandos', min: 3, max: 12, passo: 1, v: 6 }], saida: function (v) {
+  var z = v.x * 7919 + 13, R = function (n) { z = (z * 1103515245 + 12345) % 2147483648; return Math.floor(z / 65536) % n; }, N = ['a', 'b', 'c'];
+  var e = function (p) { var k = R(p > 1 ? 2 : 5); return k === 0 ? String(R(9) + 1) : k === 1 ? N[R(3)] : '(' + e(p + 1) + ' ' + ['+', '-', '*'][R(3)] + ' ' + e(p + 1) + ')'; }, L = N.map(function (x) { return 'int ' + x + ' = ' + (R(9) + 1) + ';'; }), q = 0;
+  for (var i = 0; i < v.n; i++) { var k = R(4); if (k === 0) L.push('if (' + e(1) + ' < ' + e(1) + ') ' + N[R(3)] + ' = ' + e(0) + ';'); else if (k === 1) { q++; L.push('int k' + q + ' = 0;', 'while (k' + q + ' < ' + (R(4) + 1) + ') { ' + N[R(3)] + ' = ' + e(1) + ' % 97; k' + q + ' = k' + q + ' + 1; }'); } else L.push(N[R(3)] + ' = ' + e(0) + ' % 1000;'); }
+  L.push('print(a);', 'print(b);', 'print(c);'); var s = L.join('\n'), r = CC.compila(s, 3), r8 = CC.compila(s, 8); if (r.erros.length) throw new Error(r.erros[0].m);
+  var S = [['sem otimização', CC.executa(r.tac)], ['otimizado', CC.executa(r.ot.funcs)], ['máquina, 3 registradores', CC.maquina(r.maq)], ['máquina, 8 registradores', CC.maquina(r8.maq)]], ig = S.every(function (x) { return x[1].saida.join() === S[0][1].saida.join(); });
+  return [{ rot: 'Programa sorteado', cod: L }, { tab: { c: ['versão', 'saída', 'instruções executadas'], l: S.map(function (x) { return [x[0], x[1].saida.join(' '), x[1].n]; }) } }, LAB.nota(ig ? 'As quatro versões concordam.' : 'As versões divergem: há um defeito.', ig ? 'ok' : 'bad')];
+} });
+})();
+</script>
+</body>
+</html>

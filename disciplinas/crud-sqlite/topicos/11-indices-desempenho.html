@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗄️</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="sqlite/11-indices-desempenho">
@@ -178,6 +179,46 @@ for linha in con.execute(&quot;EXPLAIN QUERY PLAN SELECT id FROM emprestimo WHER
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-sky-400 mr-2"></i>Dentro de uma árvore B</h2>
+<div class="ah-prose">
+<p>Um índice é uma lista <strong>ordenada</strong>, guardada em uma árvore de nós largos. Cada nó é uma página do disco com dezenas ou centenas de chaves. Como cada página lida elimina quase tudo o que resta, a altura é muito pequena.</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Linhas</th><th>Comparações em árvore binária</th><th>Páginas lidas, 100 chaves por nó</th></tr></thead><tbody><tr><td>10 mil</td><td>14</td><td>2</td></tr><tr><td>1 milhão</td><td>20</td><td>3</td></tr><tr><td>100 milhões</td><td>27</td><td>4</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>A conta é log₁₀₀(n). O disco lê uma página inteira de cada vez, então faz sentido enchê-la de chaves. É esse o motivo de bancos usarem árvore B, e não a binária da memória.</p>
+<h3>Quando o índice é ignorado</h3>
+<p>Um índice acelera o que a ordem acelera. Em uma lista telefônica ordenada por sobrenome:</p>
+<ul><li>achar "Silva" é rápido: <code>WHERE sobrenome = 'Silva'</code>;</li><li>achar os que começam com "Sil", também;</li><li>achar os que <strong>terminam</strong> em "va" exige ler tudo: <code>LIKE '%va'</code>;</li><li>achar por <code>upper(sobrenome)</code> exige ler tudo, pois a lista está ordenada por outra coisa. A saída é um índice sobre a expressão.</li></ul>
+<h3>Seletividade</h3>
+<p>O índice aponta para a linha, e ir até ela custa outra leitura. Se a condição traz 2% da tabela, compensa. Se traz 60%, ler tudo em sequência é mais barato. Por isso índice em coluna com dois valores raramente ajuda.</p>
+<h3>Índice de cobertura</h3>
+<p>Se o índice já contém todas as colunas pedidas, o banco nem visita a tabela. O plano mostra <code>USING COVERING INDEX</code>.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Índices custam na escrita. Cada um é mais uma árvore a atualizar por INSERT. Crie-os a partir de consultas reais e apague os que ninguém usa.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: quantas páginas o banco lê?" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-sky-400 mr-2"></i>Laboratório: quantas páginas o banco lê?</h2>
+<div class="ah-prose">
+<p>Compare a varredura com a busca na árvore e descubra em que ponto o índice deixa de compensar. Depois, confira o plano no SQLite.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-sky-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Há um índice em <code>(cidade, nome)</code>. Ele ajuda <code>WHERE nome = ?</code>? E <code>WHERE cidade = ? ORDER BY nome</code>?</summary><div><div class="ah-prose">
+<p>A primeira, em geral, não: a lista está ordenada por cidade, e o nome só tem ordem dentro de cada uma. A segunda, muito: acha a cidade e as linhas já saem ordenadas por nome, sem etapa de ordenação.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Uma árvore tem 200 chaves por página e três níveis. Quantas linhas alcança?</summary><div><div class="ah-prose">
+<p>Cerca de 200³ = 8 milhões, com três leituras. Com o nó raiz em cache, são duas.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="exercicios" data-toc="Exercícios" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-3"><i class="fa-solid fa-gauge-high text-sky-400 mr-2"></i>Exercícios</h2>
   <div class="ah-prose">
@@ -211,5 +252,19 @@ for linha in con.execute(&quot;EXPLAIN QUERY PLAN SELECT id FROM emprestimo WHER
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+const h=document.getElementById('lab-tema');h.innerHTML='<div id="lj"></div><div id="ls" class="mt-5"></div>';
+LAB.sim('lj',{controles:[{id:'n',r:'Linhas (potência de 10)',min:3,max:9,v:6},{id:'k',r:'Chaves por página do índice',min:10,max:400,passo:10,v:100},{id:'s',r:'Linhas que a condição traz',min:0.001,max:30,passo:0.001,v:0.01,u:'%'}],saida:v=>{
+ const n=10**v.n,lp=50,scan=Math.ceil(n/lp),alt=Math.max(1,Math.ceil(Math.log(n)/Math.log(v.k)-1e-9)),ach=Math.max(1,Math.round(n*v.s/100)),idx=alt+Math.ceil(ach/v.k)-1+ach,cob=alt+Math.ceil(ach/v.k)-1,f=x=>LAB.fmt(x,0);
+ return [LAB.barras([['varredura',Math.log10(scan+1),'bad',f(scan)+' pág.'],['índice + tabela',Math.log10(idx+1),idx<scan?'ok':'bad',f(idx)+' pág.'],['índice de cobertura',Math.log10(cob+1),'info',f(cob)+' pág.']]),LAB.nota('Barras em escala logarítmica. Modelo simples: 50 linhas por página e uma leitura por linha encontrada, sem cache. Altura da árvore: <strong>'+alt+'</strong>.'),
+ LAB.nota(idx<scan?'A condição traz '+f(ach)+' linha(s). O índice lê '+f(scan/idx)+' vez(es) menos páginas.':'A condição traz '+f(ach)+' linhas. Ler a tabela inteira sai mais barato: o otimizador ignoraria o índice.',idx<scan?'ok':'warn')]}});
+LAB.sql('ls',{seed:LAB.BIBLIOTECA+"WITH RECURSIVE s(n) AS (SELECT 5 UNION ALL SELECT n+1 FROM s WHERE n<3000) INSERT INTO emprestimo SELECT n, n%6+1, n%3+1, date('2026-01-01', (n%300)||' days'), NULL FROM s;",inicial:"EXPLAIN QUERY PLAN\nSELECT * FROM emprestimo WHERE data_saida = '2026-05-01';",missoes:[
+{e:'Crie o índice <code>idx_data</code> em data_saida e mostre o plano da busca por data_saida = 2026-05-01 com SELECT *.',dica:'CREATE INDEX e, em seguida, EXPLAIN QUERY PLAN.',sol:"CREATE INDEX idx_data ON emprestimo(data_saida);\nEXPLAIN QUERY PLAN SELECT * FROM emprestimo WHERE data_saida = '2026-05-01';",ok:'De SCAN para SEARCH.'},
+{e:'Com o mesmo índice, mostre o plano usando a condição substr(data_saida, 1, 10) = 2026-05-01.',dica:'A função em volta da coluna impede o uso da ordem.',sol:"CREATE INDEX idx_data ON emprestimo(data_saida);\nEXPLAIN QUERY PLAN SELECT * FROM emprestimo WHERE substr(data_saida, 1, 10) = '2026-05-01';",ok:'Voltou a ser SCAN: o índice existe, mas não serve para essa pergunta.'}]})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

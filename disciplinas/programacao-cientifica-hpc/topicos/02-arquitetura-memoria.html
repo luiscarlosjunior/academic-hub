@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="hpc/02-arquitetura-memoria">
@@ -122,6 +123,42 @@ razao colunas/linhas: 10.31</code></pre>
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-orange-400 mr-2"></i>Por dentro do cache: três motivos para errar</h2>
+<div class="ah-prose">
+<p>Quando o processador pede um byte, a memória entrega a <strong>linha</strong> inteira, de 64 bytes. Com <code>double</code>, são 8 números. Ler em sequência custa uma falha a cada 8 acessos; pular de 8 em 8 custa uma falha por acesso, e 7/8 do que foi trazido vai para o lixo.</p>
+<h3>Os três tipos de falha</h3>
+<p>- <strong>Compulsória</strong>: o primeiro acesso àquela linha. Inevitável, mas o <em>prefetcher</em> do processador adivinha padrões regulares e a traz antes. - <strong>Capacidade</strong>: o conjunto de dados em uso não cabe. Solução: trabalhar em blocos menores. - <strong>Conflito</strong>: cada endereço só pode ficar em poucas posições do cache. Endereços separados por uma potência de dois disputam as mesmas posições, mesmo que o resto esteja vazio. Solução: acrescentar uma coluna inútil (<em>padding</em>) para quebrar o alinhamento.</p>
+<p>O último caso explica um mistério comum: uma matriz 4096 × 4096 percorrida por colunas pode ser <strong>mais lenta</strong> que uma de 4100 × 4100.</p>
+<h3>TLB: o cache esquecido</h3>
+<p>Os endereços do programa são virtuais, e a tradução também tem um cache, o TLB. Cada entrada cobre uma página, em geral de 4 KB. Percorrer por colunas uma matriz com linhas maiores que 4 KB toca uma página nova a cada acesso. Páginas grandes, de 2 MB, aliviam o problema.</p>
+<h3>NUMA</h3>
+<p>Em servidores com dois processadores, cada um tem a sua memória. Acessar a do vizinho é mais lento. O Linux coloca a página perto de quem a <strong>toca primeiro</strong>. Se uma única thread inicializa o vetor, tudo fica de um lado só. Inicialize em paralelo, com a mesma divisão do cálculo.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Conte o que é tocado, não o que é usado. Ler um campo de 4 bytes em uma estrutura de 64 bytes trafega os 64.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: simulador de cache" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-orange-400 mr-2"></i>Laboratório: simulador de cache</h2>
+<div class="ah-prose">
+<p>Uma matriz de 16 × 16 <code>double</code> e um cache pequeno, com linhas de 64 bytes. Escolha a ordem de percurso e observe quais acessos falham (vermelho).</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-orange-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Um vetor de 8 milhões de <code>double</code> é lido com passo 1 e com passo 8. Quantas linhas são trazidas em cada caso e quantas somas são feitas?</summary><div><div class="ah-prose">
+<p>São 64 MB, ou 1 milhão de linhas, <strong>nos dois casos</strong>. O passo 1 faz 8 milhões de somas; o passo 8, apenas 1 milhão. O trabalho cai 8 vezes e o tempo de memória fica igual.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Por que o blocking de 8 × 8 funciona com 8 linhas de cache e o percurso por colunas, não?</summary><div><div class="ah-prose">
+<p>No bloco, as 8 linhas da matriz ocupam 8 linhas de cache, que são reutilizadas em cada uma das 8 colunas do bloco. No percurso por colunas, são 16 linhas da matriz antes de voltar à primeira, e ela já foi expulsa.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-5"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
   <div class="space-y-5">
@@ -159,5 +196,15 @@ razao colunas/linhas: 10.31</code></pre>
 
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js?v=tema3"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+LAB.sim('lab-tema',{controles:[{id:'o',r:'Percurso',ops:[['l','por linhas'],['c','por colunas'],['b','em blocos de 8 × 8, por colunas dentro do bloco'],['a','aleatório']],v:'c'},{id:'k',r:'Linhas que cabem no cache',ops:[[4,'4 linhas (256 B)'],[8,'8 linhas (512 B)'],[16,'16 linhas (1 KB)'],[32,'32 linhas (2 KB)']],v:8},{id:'w',r:'Associatividade',ops:[['1','mapeamento direto'],['2','2 vias'],['t','totalmente associativo']],v:'t'},{id:'p',r:'Passagens pela matriz',ops:[[1,'uma'],[2,'duas']],v:1}],saida:v=>{
+ const N=16,o=[];if(v.o==='l')for(let i=0;i<N;i++)for(let j=0;j<N;j++)o.push([i,j]);if(v.o==='c')for(let j=0;j<N;j++)for(let i=0;i<N;i++)o.push([i,j]);if(v.o==='b')for(let I=0;I<N;I+=8)for(let J=0;J<N;J+=8)for(let j=J;j<J+8;j++)for(let i=I;i<I+8;i++)o.push([i,j]);if(v.o==='a'){for(let i=0;i<N;i++)for(let j=0;j<N;j++)o.push([i,j]);const r=LAB.sorte(9);for(let i=o.length-1;i>0;i--){const k=Math.floor(r()*(i+1));[o[i],o[k]]=[o[k],o[i]]}}
+ const via=v.w==='t'?v.k:+v.w,S=v.k/via,C=Array.from({length:S},()=>[]),F={};let f=0;for(let p=0;p<v.p;p++)o.forEach(([i,j])=>{const L=(i*N+j)>>3,c=C[L%S],q=c.indexOf(L);if(q>=0)c.splice(q,1);else{if(p===v.p-1)F[i*N+j]=1;f++;if(c.length===via)c.shift()}c.push(L)});
+ const T=N*N*v.p,tx=f/T,ns=(tx*100+(1-tx)*1);return [{rot:'falhas na última passagem (cada faixa de 8 colunas é uma linha de cache)',html:`<div style="display:grid;grid-template-columns:repeat(16,1fr);gap:2px;max-width:26rem">${Array.from({length:256},(_,i)=>`<i style="aspect-ratio:1;border-radius:2px;background:var(--lab-${F[i]?'bad':'ok'});${i%8===0?'margin-left:3px':''}"></i>`).join('')}</div>`},LAB.cartoes([['acessos',T],['falhas',f,tx>.5?'bad':tx>.2?'warn':'ok'],['taxa de falhas',LAB.fmt(tx*100,1)+'%'],['tempo médio por acesso*',LAB.fmt(ns,0)+' ns']]),LAB.nota('*Supondo 1 ns no cache e 100 ns na memória. '+(v.o==='c'&&tx===1?'Nenhum acerto: cada linha é expulsa antes de ser reutilizada. Tente 16 linhas de cache ou o percurso em blocos.':v.o==='b'&&tx<.2?'Com blocos, as 8 linhas de cache do bloco ficam todas presentes até o fim do bloco.':tx<=.125?'Uma falha a cada 8 acessos, ou menos: é o melhor possível para uma primeira leitura.':''))]}})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

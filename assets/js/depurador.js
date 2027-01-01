@@ -572,8 +572,8 @@ const CODIGO = {
 .dbg-entrada{min-width:14rem}
 .dbg-num{width:5.5rem}
 .dbg-passo{margin-left:auto;font-family:'Fira Code',monospace;font-size:.75rem;color:var(--ah-muted)}
-.dbg-grade{display:grid;grid-template-columns:1.35fr 1fr;gap:1rem}
-@media (max-width:760px){.dbg-grade{grid-template-columns:1fr}}
+.dbg-grade{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem}
+@media (max-width:760px){.dbg-grade{grid-template-columns:minmax(0,1fr)}}
 .dbg-painel{background:var(--ah-surface);border:1px solid var(--ah-border);border-radius:.9rem;padding:.85rem;margin-bottom:1rem}
 .dbg-painel h4{margin:0 0 .5rem;font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--ah-muted);font-weight:700}
 .dbg-painel h4.dbg-sub{margin-top:1rem}

@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="hpc/12-stencil-simulacao-cuda">
@@ -109,6 +110,43 @@ for (int p = 0; p &lt; passos; p++) {
   <p class="text-xs text-slate-400 mt-3">Nota: o exemplo não foi executado em GPU neste material. Verificamos apenas a sintaxe e os tipos.</p>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-orange-400 mr-2"></i>Quando a simulação explode</h2>
+<div class="ah-prose">
+<p>Uma simulação pode estar com o código perfeito e, ainda assim, produzir números absurdos. Não é defeito de programação: é <strong>instabilidade numérica</strong>. Na equação do calor em duas dimensões, com <code>r = α Δt / Δx²</code>, o novo valor é:</p>
+</div>
+<pre class="ah-code my-4"><code>novo = (1 − 4r)·centro + r·(cima + baixo + esquerda + direita)</code></pre>
+<div class="ah-prose">
+<p>Se r ≤ 1/4, o peso do centro não é negativo, e o novo valor é uma <strong>média ponderada</strong> dos antigos: não pode passar do máximo nem ficar abaixo do mínimo. Se r > 1/4, o peso fica negativo. Um ponto quente passa a empurrar o próprio valor para o lado oposto, o erro troca de sinal e cresce a cada passo. Surge um xadrez de valores enormes.</p>
+<h3>O custo escondido do refinamento</h3>
+<p>A condição Δt ≤ Δx²/(4α) cobra caro. Dividir Δx por 2 exige quatro vezes mais pontos <strong>e</strong> quatro vezes mais passos: 16 vezes mais trabalho. É por isso que simulações finas precisam de HPC, e também por isso que existem métodos <strong>implícitos</strong>, que permitem passos grandes ao custo de resolver um sistema linear a cada um.</p>
+<h3>Três testes antes de confiar</h3>
+<p>1. <strong>Solução conhecida</strong>: compare com um caso que tenha resposta exata. 2. <strong>Conservação</strong>: com bordas isoladas, a soma das temperaturas não pode mudar. 3. <strong>Convergência</strong>: reduza Δx à metade. Em um método de segunda ordem, o erro deve cair perto de quatro vezes. Se não cai, há um erro no código, mesmo que a figura pareça bonita.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> "A figura parece certa" não é verificação. A difusão alisa tudo, inclusive os sinais do seu erro.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: a placa quente e o limite de estabilidade" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-orange-400 mr-2"></i>Laboratório: a placa quente e o limite de estabilidade</h2>
+<div class="ah-prose">
+<p>Um ponto quente se espalha na placa. Aumente r devagar e observe o que acontece logo depois de 0,25.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-orange-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. α = 10⁻⁴ m²/s e Δx = 1 cm. Qual o maior Δt estável em 2D? Quantos passos para simular uma hora?</summary><div><div class="ah-prose">
+<p>Δt ≤ 10⁻⁴/(4 × 10⁻⁴) = 0,25 s. São 14.400 passos. Com Δx = 1 mm, Δt ≤ 0,0025 s: 1,44 milhão de passos, em uma malha com 100 vezes mais pontos.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Um aluno atualiza a malha no próprio vetor para economizar memória. A figura sai parecida. Há problema?</summary><div><div class="ah-prose">
+<p>Sim: alguns vizinhos já foram atualizados e outros não. Em série, isso é outro método (Gauss-Seidel), que favorece uma direção. Em paralelo, o resultado depende da ordem das threads e muda a cada execução. Use dois vetores e troque os ponteiros.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-5"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
   <div class="space-y-5">
@@ -147,5 +185,15 @@ for (int p = 0; p &lt; passos; p++) {
 
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js?v=tema3"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+LAB.sim('lab-tema',{controles:[{id:'r',r:'r = α Δt / Δx²',min:0.05,max:0.35,passo:0.01,v:0.2},{id:'n',r:'Passos',min:0,max:120,v:30},{id:'b',r:'Bordas',ops:[['f','frias (0 °C)'],['i','isoladas']],v:'i'}],saida:v=>{
+ const N=21;let u=Array.from({length:N},()=>Array(N).fill(0));for(let i=8;i<13;i++)for(let j=8;j<13;j++)u[i][j]=100;const S0=2500,g=(a,i,j)=>v.b==='i'?a[Math.min(N-1,Math.max(0,i))][Math.min(N-1,Math.max(0,j))]:(a[i]||[])[j]||0;for(let t=0;t<v.n;t++)u=u.map((l,i)=>l.map((c,j)=>c+v.r*(g(u,i-1,j)+g(u,i+1,j)+g(u,i,j-1)+g(u,i,j+1)-4*c)));
+ const F=u.flat(),mx=Math.max(...F),mn=Math.min(...F),s=F.reduce((a,b)=>a+b),f=x=>Math.abs(x)>1e5?x.toExponential(1).replace('.',','):LAB.fmt(x,1),ex=mx>100.01||mn<-.01;
+ return [{html:`<div style="display:grid;grid-template-columns:repeat(${N},1fr);gap:1px;max-width:22rem;margin:auto" role="img" aria-label="mapa de temperatura">${F.map(x=>{const q=Math.max(0,Math.min(1,x/Math.min(100,Math.max(20,mx))));return `<i style="aspect-ratio:1;background:${x<-.01?'#38bdf8':`hsl(${50-50*q} 95% ${12+45*q}%)`}"></i>`}).join('')}</div>`},LAB.cartoes([['máximo',f(mx),mx>100.01?'bad':'ok'],['mínimo',f(mn),mn<-.01?'bad':'ok'],['calor total',f(s)+' (início: 2.500)'],['peso do centro',LAB.fmt(1-4*v.r,2),1-4*v.r<0?'bad':'ok']]),LAB.nota(ex?'<strong>Instável.</strong> Há temperaturas que não existiam no início (em azul, as negativas). Nenhuma placa fica mais quente que o seu ponto mais quente sem receber calor.':v.r>.25?'O peso do centro é negativo. Dê mais passos: a instabilidade demora um pouco para aparecer.':'Estável: todos os valores ficam entre 0 e 100.'+(v.b==='i'?' Com bordas isoladas, o calor total se conserva.':' O calor escapa pelas bordas frias.'),ex?'bad':v.r>.25?'warn':'ok')]}})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

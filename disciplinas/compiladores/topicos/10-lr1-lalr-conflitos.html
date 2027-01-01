@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LR(1), LALR e como tratar conflitos · Compiladores · AcademicHub</title>
+<meta name="description" content="Analisadores LR(1) canônico e LALR(1): itens com lookahead, fusão de estados, comparação entre os métodos e resolução de conflitos com precedência e associatividade, como no Yacc e no Bison.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/10-lr1-lalr-conflitos">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-code-compare text-fuchsia-400 mr-2"></i>O mesmo autômato, com memória melhor</h2>
+<div class="ah-prose">
+<p>O SLR decide reduzir consultando FOLLOW(A), que responde "o que pode vir depois de um A em <strong>algum lugar</strong> da linguagem". O LR(1) responde a pergunta certa: "o que pode vir depois de <strong>este</strong> A, chegando por <strong>este</strong> caminho".</p>
+<p>A construção é a do tópico 9, com uma informação a mais em cada item. Se você entendeu itens, fecho e transição, falta pouco.</p>
+</div>
+</section>
+
+<section id="item" data-toc="O item LR(1)" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-tag text-sky-400 mr-2"></i>O item com símbolo à frente</h2>
+<div class="ah-prose">
+<p>Um item LR(1) é um par: <code>[A → α • β, a]</code>. O símbolo <em>a</em> é o <strong>lookahead</strong>. Ele só importa quando o ponto chega ao fim: <code>[A → α •, a]</code> manda reduzir <strong>somente</strong> se o próximo símbolo for <em>a</em>.</p>
+<p>Enquanto o ponto anda, o <em>lookahead</em> viaja junto, sem ser usado. É um bilhete: "quando terminar este A, confira se o que vem é isto".</p>
+<h3>De onde vem o lookahead</h3>
+<p>Só o <strong>fecho</strong> cria bilhetes novos. Se o estado tem <code>[A → α • B β, a]</code>, o que pode vir depois desse B? Aquilo que começa β; e, se β puder sumir, o próprio <em>a</em>. Ou seja:</p>
+<p>&gt; Para <code>[A → α • B β, a]</code>, acrescente <code>[B → • γ, b]</code> para cada <em>b</em> em FIRST(β a).</p>
+<h3>Exemplo resolvido</h3>
+<p>Gramática <code>S → C C</code>, <code>C → c C | d</code>, cuja linguagem é c\<em>d c\</em>d. Estado 0:</p>
+<ol><li>Comece com <code>[S' → • S, $]</code>.</li><li>Depois de S não há nada: FIRST(<code>$</code>) = {$}. Entra <code>[S → • C C, $]</code>.</li><li>Depois do primeiro C vem outro C: FIRST(<code>C $</code>) = {c, d}. Entram <code>[C → • c C, c/d]</code> e <code>[C → • d, c/d]</code>.</li></ol>
+<p>Agora avance com C. No estado novo, <code>[S → C • C, $]</code>. Depois deste segundo C não há nada: FIRST(<code>$</code>) = {$}. Entram <code>[C → • c C, $]</code> e <code>[C → • d, $]</code>.</p>
+<p>Repare: o primeiro C pode ser seguido de <em>c</em> ou <em>d</em>; o segundo, só do fim. FOLLOW(C) = {c, d, $} misturava os dois. O LR(1) sabe qual é qual.</p>
+</div>
+<div id="lab-itens" class="my-4"></div>
+</section>
+
+<section id="slr-falha" data-toc="O caso que o SLR não resolve" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-check-double text-emerald-400 mr-2"></i>De volta ao caso que o SLR não resolvia</h2>
+<div class="ah-prose">
+<p>Na gramática dos ponteiros do tópico 9, o estado problemático passa a ser:</p>
+</div>
+<pre class="ah-code my-4"><code>[S → L • = R, $]
+[R → L •, $]</code></pre>
+<div class="ah-prose">
+<p>Reduzir exige <code>$</code>. Empilhar exige <code>=</code>. Não há mais dúvida. O <em>lookahead</em> <code>=</code> só aparece para R em <strong>outro</strong> estado, o que se alcança depois de ler um <code>*</code>.</p>
+</div>
+</section>
+
+<section id="lalr" data-toc="LALR: unir para economizar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-compress text-amber-400 mr-2"></i>LALR: o meio-termo que venceu</h2>
+<div class="ah-prose">
+<p>O LR(1) separa estados que só diferem no <em>lookahead</em>. Para uma linguagem como C, isso dá <strong>milhares</strong> de estados, contra algumas centenas do SLR. Nos anos 1970, não cabia na memória.</p>
+<p>O <strong>LALR(1)</strong> faz uma economia esperta: una os estados que têm os mesmos itens, ignorando os <em>lookaheads</em>, e some os <em>lookaheads</em>. O resultado tem <strong>exatamente</strong> o número de estados do LR(0) e quase todo o poder do LR(1).</p>
+<p>No exemplo, <code>[C → d •, c/d]</code> e <code>[C → d •, $]</code> viram <code>[C → d •, c/d/$]</code>. De 10 estados restam 7.</p>
+</div>
+<div id="lab-compara" class="my-4"></div>
+<div class="ah-prose">
+<h3>O que se perde</h3>
+<p>- <strong>Conflitos empilha-reduz novos</strong>: nunca aparecem. Empilhar depende só dos itens, que eram iguais nos estados unidos. - <strong>Conflitos reduz-reduz novos</strong>: podem aparecer. Se um estado tinha <code>[A → c •, d]</code> e <code>[B → c •, e]</code>, e outro tinha <code>[A → c •, e]</code> e <code>[B → c •, d]</code>, a união deixa os dois com d/e. É raro em linguagens reais. - <strong>Erros</strong>: percebidos no mesmo ponto da entrada, talvez depois de algumas reduções a mais.</p>
+</div>
+<div class="ah-callout ah-callout-ok my-4"><i class="fa-solid fa-circle-check mt-1" aria-hidden="true"></i><div><strong>Guarde isto.</strong> Inclusão entre as classes: LR(0) ⊂ SLR(1) ⊂ LALR(1) ⊂ LR(1). Toda gramática LL(1) é LR(1). Nenhuma gramática ambígua está em qualquer delas.</div></div>
+</section>
+
+<section id="precedencia" data-toc="Conflitos e precedência" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-scale-unbalanced text-violet-400 mr-2"></i>Gramática ambígua de propósito</h2>
+<div class="ah-prose">
+<p>Um nível por operador (tópico 5) funciona, mas alonga a gramática e a árvore. Há uma alternativa: use a gramática <strong>ambígua</strong>, curta e natural, e diga ao gerador como resolver os conflitos.</p>
+</div>
+<pre class="ah-code my-4"><code>%left '+' '-'          menor precedência, agrupa à esquerda
+%left '*' '/'
+%right '^'             maior precedência, agrupa à direita
+%%
+E : E '+' E | E '*' E | E '^' E | '(' E ')' | id ;</code></pre>
+<div class="ah-prose">
+<h3>A regra de decisão</h3>
+<p>O conflito é sempre entre <strong>reduzir</strong> por uma produção, como <code>E → E + E</code>, e <strong>empilhar</strong> um símbolo, como <code>*</code>. Compare a precedência do último terminal da produção (<code>+</code>) com a do símbolo à frente (<code>*</code>):</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Comparação</th><th>Decisão</th><th>Exemplo</th><th>Resultado</th></tr></thead><tbody><tr><td>produção maior</td><td>reduz</td><td><code>E * E</code> e vem <code>+</code></td><td>(a\*b)+c</td></tr><tr><td>símbolo maior</td><td>empilha</td><td><code>E + E</code> e vem <code>*</code></td><td>a+(b\*c)</td></tr><tr><td>iguais, <code>%left</code></td><td>reduz</td><td><code>E - E</code> e vem <code>-</code></td><td>(a-b)-c</td></tr><tr><td>iguais, <code>%right</code></td><td>empilha</td><td><code>E ^ E</code> e vem <code>^</code></td><td>a^(b^c)</td></tr><tr><td>iguais, <code>%nonassoc</code></td><td>erro</td><td><code>E &lt; E</code> e vem <code>&lt;</code></td><td><code>a &lt; b &lt; c</code> é proibido</td></tr></tbody></table></div>
+<div id="lab-prec" class="my-4"></div>
+</section>
+
+<section id="metodo" data-toc="Um método para conflitos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-list-check text-rose-400 mr-2"></i>O que fazer quando o gerador reclama</h2>
+<div class="ah-prose">
+<p>Ver "12 shift/reduce conflicts" assusta. Um roteiro que funciona:</p>
+<ol><li><strong>Encontre o estado.</strong> <code>bison -v</code> gera um relatório com todos os estados. Com <code>-Wcounterexamples</code>, o Bison mostra um exemplo concreto de entrada com duas leituras.</li><li><strong>Escreva os dois itens em português.</strong> "Aqui posso terminar o <code>if</code> ou continuar com o <code>else</code>."</li><li><strong>Pergunte se a frase é mesmo ambígua.</strong> Se duas árvores são possíveis, você precisa escolher: precedência ou gramática com níveis.</li><li><strong>Se não é ambígua</strong>, o método é fraco para essa gramática. Reescreva a regra, ou use <code>%define lr.type canonical-lr</code>.</li><li><strong>Conflito reduz-reduz</strong>: quase sempre duas regras descrevem a mesma coisa. Una as duas e diferencie na fase semântica.</li></ol>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Não use precedência para calar conflitos que você não entendeu. Ela esconde o aviso, e o analisador passa a recusar programas válidos em silêncio.</div></div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Calcule o fecho de <code>[S' → • S, $]</code> para <code>S → A a | b A c</code>, <code>A → d</code>.</summary><div><div class="ah-prose">
+<ul><li><code>[S' → • S, $]</code></li><li><code>[S → • A a, $]</code> e <code>[S → • b A c, $]</code>: depois de S, só <code>$</code>.</li><li><code>[A → • d, a]</code>: o A do primeiro item é seguido de <code>a</code>, e FIRST(<code>a $</code>) = {a}.</li></ul>
+<p>O item <code>[S → • b A c, $]</code> tem o ponto antes de um terminal: nada a acrescentar.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Mostre que <code>S → a A d | b B d | a B e | b A e</code>, <code>A → c</code>, <code>B → c</code> é LR(1) e não é LALR(1).</summary><div><div class="ah-prose">
+<p>Depois de ler <code>a c</code>, o estado LR(1) é { [A → c •, d], [B → c •, e] }. Depois de <code>b c</code>, é { [A → c •, e], [B → c •, d] }. Em cada um, o <em>lookahead</em> decide.</p>
+<p>Os dois têm os mesmos itens sem <em>lookahead</em>, e o LALR os une: { [A → c •, d/e], [B → c •, d/e] }. Agora há conflito reduz-reduz com <code>d</code> e com <code>e</code>.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Com <code>%left '+'</code> e <code>%left '*'</code>, o que fazer com a pilha <code>E * E</code> e o próximo <code>*</code>? E se fosse <code>%right '*'</code>?</summary><div><div class="ah-prose">
+<p>Mesma precedência. Com <code>%left</code>, <strong>reduz</strong>: (a\<em>b)\</em>c. Com <code>%right</code>, <strong>empilha</strong>: a\<em>(b\</em>c).</p>
+</div></div></details>
+<details class="ah-exerc"><summary>4. Como dar ao menos unário precedência maior que a da multiplicação, se o símbolo <code>-</code> já está em <code>%left '+' '-'</code>?</summary><div><div class="ah-prose">
+<p>Com um nome fictício: <code>%right UMENOS</code> na última linha e <code>E : '-' E %prec UMENOS</code>. O <code>%prec</code> troca a precedência <strong>da produção</strong>, sem mexer na do símbolo.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório de comparação, escolha a gramática "LR(1), não LALR" e localize, nos estados do LR(1), os dois que o LALR uniu.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório de precedência, inverta a ordem das linhas <code>+</code> e <code>*</code>. Que valor sai de <code>2 + 3 * 4</code>?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Escreva a gramática do "senão" pendente no Bison e rode com <code>-Wcounterexamples</code>. Traduza o contraexemplo para um programa em C.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Pesquise como o Bison resolve o "senão" com <code>%precedence THEN</code> e <code>%precedence ELSE</code> e explique usando a regra de decisão.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Seções 4.7 e 4.8.</li>
+<li class="text-slate-300 leading-relaxed">DEREMER, Frank; PENNELLO, Thomas. Efficient Computation of LALR(1) Look-Ahead Sets. <em>ACM TOPLAS</em>, v. 4, n. 4, p. 615-649, 1982. <a class="ah-cita" href="https://doi.org/10.1145/69622.357187" target="_blank" rel="noopener">doi.org/10.1145/69622.357187</a>.</li>
+<li class="text-slate-300 leading-relaxed">FREE SOFTWARE FOUNDATION. <em>Bison Manual</em>: Operator Precedence. <a class="ah-cita" href="https://www.gnu.org/software/bison/manual/html_node/Precedence.html" target="_blank" rel="noopener">Leitura livre</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Quando o lookahead de um item LR(1) é usado?</p>
+<button class="ah-quiz-opt">Em toda transição</button>
+<button class="ah-quiz-opt">Ao empilhar um terminal</button>
+<button class="ah-quiz-opt">Somente quando o ponto está no fim, para autorizar a redução</button>
+<button class="ah-quiz-opt">Ao calcular FOLLOW</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Antes disso ele só é transportado. Empilhar depende do símbolo depois do ponto.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">O que o LALR pode ter que o LR(1) não tinha?</p>
+<button class="ah-quiz-opt">Conflitos empilha-reduz novos</button>
+<button class="ah-quiz-opt">Conflitos reduz-reduz novos</button>
+<button class="ah-quiz-opt">Mais estados</button>
+<button class="ah-quiz-opt">Ambiguidade</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">A união soma os lookaheads de estados com os mesmos itens. Duas reduções que eram separadas podem passar a disputar o mesmo símbolo.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="0">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">A pilha é E - E e o próximo símbolo é -. Com %left '-', qual é a ação?</p>
+<button class="ah-quiz-opt">Reduzir, o que dá (a - b) - c</button>
+<button class="ah-quiz-opt">Empilhar, o que dá a - (b - c)</button>
+<button class="ah-quiz-opt">Acusar erro</button>
+<button class="ah-quiz-opt">Depende de FOLLOW(E)</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Com a mesma precedência, %left manda reduzir: a operação da esquerda termina primeiro.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+var GS = { cc: 'S -> C C\nC -> c C | d', pt: 'S -> L = R | R\nL -> * R | id\nR -> L', rr: 'S -> a A d | b B d | a B e | b A e\nA -> c\nB -> c', ex: 'E -> E + T | T\nT -> T * F | F\nF -> ( E ) | id', se: 'S -> if S else S | if S | x', amb: 'E -> E + E | E * E | ( E ) | id' };
+CC.roteiro('lab-itens', { controles: [{ id: 'g', r: 'Gramática', area: 3, v: GS.cc }], quadros: function (v) {
+  var g = CC.gram(v.g), L = CC.lr(g, 'LR1'), F = L.F, Q = []; if (L.E.length > 24) throw new Error('São ' + L.E.length + ' estados LR(1). Use uma gramática menor para o passo a passo.');
+  var vis = [0], i0 = L.E[0], it = Array.from(i0.itens), q = function (t, on, p) { Q.push({ t: t, p: p, v: [CC.cartoesLR(L, vis, on)] }); };
+  /* fecho do estado 0, item a item */
+  it.forEach(function (x, k) {
+    var pd = x[0].split('.').map(Number), P = L.P[pd[0]], txt = CC.txtItem(L, x[0], x[1]);
+    var org = it.filter(function (y) { var z = y[0].split('.').map(Number); return L.P[z[0]].d[z[1]] === P.a; }).map(function (y) { var z = y[0].split('.').map(Number), b = L.P[z[0]].d.slice(z[1] + 1), la = Array.from(y[1]); return 'FIRST(' + b.concat(la.length > 1 ? '{' + la.join(',') + '}' : la).join(' ') + ')'; });
+    var h = '<div class="cc-itens"><div class="cc-it on"><b>Estado 0, em construção</b>' + it.slice(0, k + 1).map(function (y, n) { return '<span class="' + (n === k ? '' : 'fecho') + '">' + LAB.esc(CC.txtItem(L, y[0], y[1])) + '</span>'; }).join('') + '</div></div>';
+    Q.push({ t: k ? 'Entra <code>' + LAB.esc(txt) + '</code>. O lookahead vem de ' + CC.k(org.join(' e ')) + ' = ' + LAB.esc(CC.conj(x[1])) + '.' : 'Começa com <code>' + LAB.esc(txt) + '</code>: depois do programa inteiro só pode vir o fim.', v: [h] });
+  });
+  L.E.forEach(function (e, i) { Object.keys(e.ir).forEach(function (X) { var j = e.ir[X]; if (vis.indexOf(j) >= 0) return; vis.push(j); var gem = vis.filter(function (k) { return k !== j && Array.from(L.E[k].nuc.keys()).sort().join() === Array.from(L.E[j].nuc.keys()).sort().join(); });
+    q('Do estado ' + i + ' com <code>' + LAB.esc(X) + '</code> chega-se ao <strong>estado ' + j + '</strong>. O lookahead acompanha o ponto.' + (gem.length ? ' Ele tem os mesmos itens do estado ' + gem[0] + ', e só o lookahead muda: <strong>o LR(1) mantém os dois; o LALR os uniria.</strong>' : ''), [j].concat(gem)); }); });
+  q('<strong>' + L.E.length + ' estados.</strong> Com LR(0), seriam ' + CC.lr(g, 'LR0').E.length + '.', []);
+  return Q;
+} });
+CC.sim('lab-compara', { controles: [{ id: 'k', r: 'Exemplos', ops: [['cc', 'S → C C (a do exemplo)'], ['pt', 'ponteiros: não é SLR'], ['rr', 'LR(1), não LALR'], ['ex', 'expressões'], ['se', 'senão pendente (ambígua)'], ['meu', 'a minha, abaixo']], v: 'cc' }, { id: 'g', r: 'Minha gramática (escolha “a minha”)', area: 3, v: 'L -> L , id | id' }], saida: function (v) {
+  var t = v.k === 'meu' ? v.g : GS[v.k], g = CC.gram(t), M = [['LR0', 'LR(0)'], ['SLR', 'SLR(1)'], ['LALR', 'LALR(1)'], ['LR1', 'LR(1)']], R = {};
+  M.forEach(function (m) { R[m[0]] = CC.lr(g, m[0]); });
+  var fu = R.LALR.fusao.grupos.filter(function (x) { return x.length > 1; }), pri = M.filter(function (m) { return !R[m[0]].conf.length; })[0];
+  return [{ cod: t.split('\n') }, { tab: { c: ['método', 'estados', 'conflitos', 'onde'], l: M.map(function (m) { var L = R[m[0]]; return [m[1], L.E.length, L.conf.length, L.conf.slice(0, 3).map(function (c) { return 'estado ' + c.i + ' com ' + c.t + ' (' + c.tipo + ')'; }).join('; ')]; }) } }, LAB.nota(pri ? 'O método mais simples que serve é <strong>' + pri[1] + '</strong>.' : 'Nenhum método resolve. Com um símbolo à frente, não há como decidir; aqui vale perguntar se a gramática é ambígua.', pri ? 'ok' : 'bad'),
+    fu.length ? { rot: 'Estados do LR(1) que o LALR une' } : LAB.nota('O LALR não uniu nenhum estado.')].concat(fu.slice(0, 4).map(function (x) { return CC.cartoesLR(R.LR1, x); }));
+} });
+CC.sim('lab-prec', { controles: [{ id: 'p', r: 'Precedência, da menor para a maior (esq, dir ou nao)', area: 3, v: 'esq + -\nesq * /\ndir ^' }, { id: 'e', r: 'Expressão', texto: true, v: '2 + 3 * 4 - 5 - 1' }], saida: function (v) {
+  var ops = (v.e.match(/[-+*\/^<]/g) || []), todos = ['+', '-', '*', '/', '^', '<'];
+  var prec = v.p.split('\n').map(function (l) { return l.trim().split(/\s+/); }).filter(function (l) { return l[0]; }); prec.forEach(function (l) { if (['esq', 'dir', 'nao'].indexOf(l[0]) < 0) throw new Error('Cada linha começa com esq, dir ou nao, seguida dos operadores.'); });
+  var g = CC.gram('E -> ' + todos.map(function (o) { return 'E ' + o + ' E'; }).join(' | ') + ' | ( E ) | num'), L = CC.lr(g, 'LALR', prec), toks = CC.tokens(g, v.e), N = v.e.match(/\d+(\.\d+)?/g) || [], R = CC.parseLR(L, toks), k = 0;
+  var us = L.conf.filter(function (c) { return ops.indexOf(c.t) >= 0; }), us2 = R.passos.filter(function (p) { return p.dupla; });
+  if (!R.ok) return LAB.nota('Erro de sintaxe. ' + (prec.some(function (l) { return l[0] === 'nao'; }) ? 'Operadores <code>nao</code> não podem aparecer em sequência, como em a &lt; b &lt; c.' : 'Confira a expressão.'), 'bad');
+  var conv = function (n) { if (n.r === 'num') { var x = +N[k++]; return { r: String(x), f: [], x: x }; } if (n.f.length === 1) return conv(n.f[0]); if (n.f[0].r === '(') return conv(n.f[1]); var a = conv(n.f[0]), o = n.f[1].r, b = conv(n.f[2]), y = o === '+' ? a.x + b.x : o === '-' ? a.x - b.x : o === '*' ? a.x * b.x : o === '/' ? a.x / b.x : o === '^' ? Math.pow(a.x, b.x) : +(a.x < b.x); return { r: o, f: [a, b], x: y, s: '= ' + LAB.fmt(y, 3) }; };
+  var ar = conv(R.arvore), vis = {}, dec = L.resolvidos.filter(function (r) { var p = L.P[+r.r.slice(1)], c = p.d[1] + r.t; if (vis[c] || ops.indexOf(p.d[1]) < 0 || ops.indexOf(r.t) < 0) return false; vis[c] = 1; return true; });
+  return [CC.arvore(ar), LAB.cartoes([['valor', LAB.fmt(ar.x, 4), 'ok'], ['conflitos na gramática', L.conf.length + L.resolvidos.length], ['resolvidos pelas regras', L.resolvidos.length, 'ok'], ['ainda abertos', L.conf.length, L.conf.length ? 'bad' : 'ok']]), { rot: 'Decisões que afetam esta expressão', tab: { c: ['na pilha', 'vem', 'decisão', 'motivo'], l: dec.map(function (r) { return [CC.txtP(L.P[+r.r.slice(1)]).split('→ ')[1], r.t, r.fica === 'erro' ? 'erro' : r.fica[0] === 's' ? 'empilha' : 'reduz', r.por]; }) } }, L.conf.length ? LAB.nota('Há operadores sem precedência declarada. O gerador empilha por padrão' + (us2.length ? ', e isso afetou esta expressão.' : '.'), 'warn') : ''];
+} });
+})();
+</script>
+</body>
+</html>

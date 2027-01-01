@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Análise descendente e tabelas LL(1) · Compiladores · AcademicHub</title>
+<meta name="description" content="Análise sintática descendente: descendente recursivo, construção da tabela LL(1) com FIRST e FOLLOW, análise com pilha explícita, conflitos e condições para uma gramática ser LL(1).">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/07-descendente-ll1">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-arrow-down-long text-fuchsia-400 mr-2"></i>Adivinhar certo, sempre</h2>
+<div class="ah-prose">
+<p>O analisador <strong>descendente</strong> começa pela raiz da árvore e tenta chegar ao texto. A cada passo ele tem um não terminal e pergunta: <strong>qual das suas produções devo usar?</strong></p>
+<p>Ele só pode olhar o próximo símbolo. Se isso basta para nunca errar a escolha, a gramática é <strong>LL(1)</strong>. O nome descreve o método: lê da esquerda para a direita (<em>Left</em>), produz a derivação mais à esquerda (<em>Leftmost</em>) e olha <strong>1</strong> símbolo à frente.</p>
+<p>Você já escreveu um analisador desses no tópico 2. Agora vamos entender quando ele funciona e como construí-lo de forma mecânica.</p>
+</div>
+</section>
+
+<section id="tabela" data-toc="A tabela preditiva" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-table-cells text-sky-400 mr-2"></i>A tabela: todas as decisões tomadas antes</h2>
+<div class="ah-prose">
+<p>A tabela M tem uma linha por não terminal e uma coluna por terminal. <code>M[A, a]</code> diz: "se preciso de um A e estou vendo <em>a</em>, use esta produção". A construção usa os conjuntos do tópico 6.</p>
+<p>Para cada produção <code>A → α</code>:</p>
+<ol><li>Para cada terminal <em>a</em> em FIRST(α), escreva <code>A → α</code> em <code>M[A, a]</code>.</li><li>Se α pode sumir, escreva <code>A → α</code> em <code>M[A, b]</code> para cada <em>b</em> em FOLLOW(A), inclusive <code>$</code>.</li></ol>
+<p>Células vazias são <strong>erros de sintaxe</strong>: aquele símbolo não pode aparecer ali.</p>
+<h3>Exemplo resolvido</h3>
+<p>Com <code>E' → + T E' | ε</code>, e FOLLOW(E') = { <code>)</code>, <code>$</code> }:</p>
+<ul><li>A primeira produção começa por <code>+</code>: vai para <code>M[E', +]</code>.</li><li>A segunda é vazia: FIRST não ajuda. Ela vale quando o que vem é algo que pode <strong>seguir</strong> E': vai para <code>M[E', )]</code> e <code>M[E', $]</code>.</li></ul>
+<p>Leia o resultado em português: "se vejo um <code>+</code>, a soma continua; se vejo um fecha-parêntese ou o fim, a soma acabou". É o <code>while</code> do tópico 2, escrito como tabela.</p>
+</div>
+<div id="lab-tabela" class="my-4"></div>
+</section>
+
+<section id="pilha" data-toc="Analisando com pilha" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-layer-group text-emerald-400 mr-2"></i>O analisador: uma pilha de promessas</h2>
+<div class="ah-prose">
+<p>A pilha guarda o que <strong>ainda falta encontrar</strong>. No início, falta um programa inteiro: <code>E</code>, com <code>$</code> embaixo. A cada passo, olhe o topo X e o próximo símbolo <em>a</em>:</p>
+<ul><li><strong>X é terminal</strong>: se X = <em>a</em>, casa. Desempilhe e avance. Se não, erro.</li><li><strong>X é não terminal</strong>: consulte <code>M[X, a]</code>. Troque X pelo lado direito, com o primeiro símbolo no topo. Se a célula está vazia, erro.</li><li><strong>X = a = $</strong>: aceita.</li></ul>
+</div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> A pilha é uma lista de promessas. "Prometi uma expressão." Expandir é detalhar a promessa: "ou seja, um termo e depois um resto". Casar é cumpri-la. A entrada é aceita quando não há mais promessas nem texto.</div></div>
+<div id="lab-analise" class="my-4"></div>
+<div class="ah-prose">
+<p>Compare com o descendente recursivo: lá, a pilha é a de chamadas da própria linguagem. A tabela e as funções são duas formas do mesmo algoritmo.</p>
+</div>
+</section>
+
+<section id="conflitos" data-toc="Conflitos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-triangle-exclamation text-amber-400 mr-2"></i>Quando a tabela tem duas respostas</h2>
+<div class="ah-prose">
+<p>Se uma célula recebe duas produções, há um <strong>conflito</strong>, e a gramática não é LL(1). Para um não terminal com <code>A → α | β</code>, a gramática só é LL(1) se:</p>
+<ol><li>FIRST(α) e FIRST(β) não têm símbolo em comum;</li><li>no máximo um dos dois pode sumir;</li><li>se β pode sumir, FIRST(α) e FOLLOW(A) não têm símbolo em comum.</li></ol>
+<p>Cada condição violada aponta para um diagnóstico:</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Sintoma</th><th>Causa provável</th><th>Conserto</th></tr></thead><tbody><tr><td>mesmo terminal em FIRST de duas opções</td><td>prefixo comum</td><td>fatorar</td></tr><tr><td><code>A → A α</code> em conflito com todas as outras</td><td>recursão à esquerda</td><td>eliminar a recursão</td></tr><tr><td>FIRST(α) encontra FOLLOW(A)</td><td>em geral, ambiguidade</td><td>reescrever ou decidir à mão</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>O "senão" pendente é o caso clássico do terceiro tipo. Com <code>S' → else S | ε</code>, o símbolo <code>else</code> está em FIRST da primeira e em FOLLOW de S'. A célula tem duas entradas. Os analisadores escritos à mão escolhem a primeira e documentam: o <code>else</code> pertence ao <code>if</code> mais próximo.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Nem toda linguagem tem gramática LL(1), por mais que se transforme. Nesses casos, as saídas são olhar mais símbolos (ANTLR usa quantos forem necessários), permitir retrocesso ou usar análise ascendente (tópico 8).</div></div>
+</section>
+
+<section id="pratica-mercado" data-toc="No mundo real" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-industry text-violet-400 mr-2"></i>No mundo real, quase todos escrevem à mão</h2>
+<div class="ah-prose">
+<p>GCC, Clang, Go, Rust, TypeScript e o V8 usam analisadores descendentes recursivos escritos à mão. As razões são práticas:</p>
+<ul><li><strong>Mensagens de erro</strong>. A função sabe o que estava fazendo: "esperava <code>)</code> para fechar a chamada iniciada na linha 12".</li><li><strong>Casos especiais</strong>. Em C++, decidir se <code>a &lt; b &gt; c</code> é comparação ou modelo exige consultar a tabela de símbolos.</li><li><strong>Depuração</strong>. É código comum, com nomes, onde se pode pôr um ponto de parada.</li></ul>
+<p>Para expressões, em vez de um nível de função por precedência, usa-se muito a <strong>subida de precedência</strong> (ou análise de Pratt): uma função só, com um número que indica a precedência mínima aceita.</p>
+</div>
+<pre class="ah-code my-4"><code>def expr(minimo):
+    esq = atomo()
+    while prec(olha()) &gt;= minimo:
+        op = proximo()
+        dir = expr(prec(op) + 1)        # +1: agrupa à esquerda; sem o +1, à direita
+        esq = (op, esq, dir)
+    return esq</code></pre>
+<div class="ah-prose">
+<p>Com isso, acrescentar um operador é acrescentar uma linha na tabela de precedências.</p>
+</div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. A gramática <code>S → a S b | ε</code> é LL(1)? Monte a tabela e analise <code>aabb</code>.</summary><div><div class="ah-prose">
+<p>FIRST(<code>a S b</code>) = {a}; FOLLOW(S) = {b, $}. Não há interseção, e é LL(1).</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th></th><th>a</th><th>b</th><th>$</th></tr></thead><tbody><tr><td>S</td><td>S → a S b</td><td>S → ε</td><td>S → ε</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>Pilha (topo à esquerda) em <code>aabb</code>: <code>S$</code>, <code>aSb$</code>, casa a, <code>Sb$</code>, <code>aSbb$</code>, casa a, <code>Sbb$</code>, com b usa ε, <code>bb$</code>, casa b, casa b, <code>$</code>: aceita.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Por que <code>L → id | id ( L )</code> não é LL(1)? Conserte.</summary><div><div class="ah-prose">
+<p>As duas opções começam por <code>id</code>: viola a condição 1. Fatorando:</p>
+</div>
+<pre class="ah-code my-4"><code>L → id R
+R → ( L ) | ε</code></pre>
+<div class="ah-prose">
+<p>FIRST(<code>( L )</code>) = { ( } e FOLLOW(R) = { ), $ }. Sem interseção: LL(1).</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Uma gramática LL(1) pode ser ambígua?</summary><div><div class="ah-prose">
+<p>Não. Se fosse, alguma cadeia teria duas derivações mais à esquerda. No primeiro ponto em que diferem, com o mesmo não terminal e o mesmo símbolo à frente, duas produções seriam aplicáveis, e a célula teria duas entradas. A recíproca é falsa: <code>A → a A a | a</code> não é ambígua e não é LL(1).</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório da tabela, apague a fatoração: use <code>S -&gt; if E S | if E S else S | x</code> com <code>E -&gt; e</code>. Localize o conflito, corrija a gramática e veja qual conflito sobra.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Analise <code>( id + id</code> no laboratório e anote em que passo o erro é percebido. O analisador LL(1) detecta o erro assim que ele aparece? Por quê?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Escreva em Python um analisador LL(1) genérico: recebe a tabela como dicionário e a lista de <em>tokens</em>. Bastam cerca de 15 linhas.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Implemente a subida de precedência acima e acrescente <code>==</code>, <code>&lt;</code> e <code>^</code>. Compare o tamanho do código com a versão de um nível por função.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Seção 4.4.</li>
+<li class="text-slate-300 leading-relaxed">NYSTROM, Robert. <em>Crafting Interpreters</em>. 2021. Capítulo 17: análise de Pratt em C. <a class="ah-cita" href="https://craftinginterpreters.com/compiling-expressions.html" target="_blank" rel="noopener">Leitura livre</a>.</li>
+<li class="text-slate-300 leading-relaxed">PARR, Terence; HARWELL, Sam; FISHER, Kathleen. Adaptive LL(<em>) Parsing: The Power of Dynamic Analysis. </em>OOPSLA*, 2014. <a class="ah-cita" href="https://doi.org/10.1145/2660193.2660202" target="_blank" rel="noopener">doi.org/10.1145/2660193.2660202</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Em que coluna entra a produção A → ε?</p>
+<button class="ah-quiz-opt">Na coluna ε</button>
+<button class="ah-quiz-opt">Nas colunas de FIRST(A)</button>
+<button class="ah-quiz-opt">Nas colunas de FOLLOW(A)</button>
+<button class="ah-quiz-opt">Em todas as colunas</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">A só deve sumir quando o próximo símbolo é algo que pode vir depois de A.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Na análise com pilha, o que a pilha contém?</p>
+<button class="ah-quiz-opt">O que já foi lido</button>
+<button class="ah-quiz-opt">O que ainda falta encontrar na entrada</button>
+<button class="ah-quiz-opt">Os estados do autômato léxico</button>
+<button class="ah-quiz-opt">Os erros encontrados</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Cada símbolo na pilha é uma promessa: ele ainda precisa aparecer na entrada.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="0">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Uma célula da tabela recebeu duas produções que começam pelo mesmo terminal. Qual é o primeiro conserto a tentar?</p>
+<button class="ah-quiz-opt">Fatorar à esquerda</button>
+<button class="ah-quiz-opt">Aumentar a pilha</button>
+<button class="ah-quiz-opt">Acrescentar uma produção vazia</button>
+<button class="ah-quiz-opt">Trocar FIRST por FOLLOW</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Prefixo comum é a causa típica. Fatorar adia a decisão até as opções se distinguirem.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+var G0 = "E -> T E'\nE' -> + T E' | ε\nT -> F T'\nT' -> * F T' | ε\nF -> ( E ) | id";
+var mat = function (g, L, on) { return CC.matriz({ canto: 'M', l: g.N, c: L.T, v: function (a, t) { return (L.M[a][t] || []).map(function (i) { return CC.txtP(g.P[i]); }).join('  ou  '); }, bad: function (a, t) { return (L.M[a][t] || []).length > 1; }, on: on }); };
+CC.sim('lab-tabela', { controles: [{ id: 'g', r: 'Gramática', area: 5, v: G0 }], saida: function (v) {
+  var g = CC.gram(v.g), L = CC.ll1(g), c = function (s) { return CC.conj(s); };
+  var dir = g.N.filter(function (a) { return g.P.some(function (p) { return p.a === a && p.d[0] === a; }); });
+  var diag = L.conf.map(function (x) { var ps = L.M[x[0]][x[1]].map(function (i) { return g.P[i]; }), vz = ps.filter(function (p) { return CC.firstDe(L.F, p.d).has(CC.EPS); });
+    return [x.join(', '), ps.map(CC.txtP).join('  e  '), dir.indexOf(x[0]) >= 0 ? 'recursão à esquerda' : ps[0].d[0] === ps[1].d[0] ? 'prefixo comum: fatore' : vz.length ? '“' + x[1] + '” está em FIRST e em FOLLOW(' + x[0] + ')' : 'FIRST em comum']; });
+  return [{ tab: { c: ['símbolo', 'FIRST', 'FOLLOW'], l: g.N.map(function (a) { return [a, c(L.F[a]), c(L.W[a])]; }) } }, { rot: 'Tabela preditiva' }, mat(g, L), L.conf.length ? { rot: 'Conflitos', tab: { c: ['célula', 'produções', 'causa'], l: diag } } : '', LAB.nota(L.conf.length ? 'Não é LL(1): há célula com mais de uma produção.' : 'É LL(1): nenhuma célula tem duas produções.', L.conf.length ? 'bad' : 'ok')];
+} });
+CC.roteiro('lab-analise', { controles: [{ id: 'g', r: 'Gramática', area: 5, v: G0 }, { id: 'w', r: 'Entrada', texto: true, v: 'id + id * id' }], quadros: function (v) {
+  var g = CC.gram(v.g), toks = CC.tokens(g, v.w), R = CC.parseLL(g, toks), ent = toks.concat(CC.FIM), prev = 0;
+  if (R.L.conf.length) throw new Error('A gramática tem conflito em M[' + R.L.conf[0].join(', ') + ']. Corrija antes de analisar.');
+  return R.passos.map(function (p, i) {
+    var X = p.pilha[p.pilha.length - 1], a = p.ent[0], pe = null, NT = g.N.indexOf(X) >= 0, ops = NT ? g.P.filter(function (q) { return q.a === X; }) : [];
+    if (p.ev === 'expande' && ops.length > 1 && i > 2 && prev < 3 && i % 3 === 0) { prev++; pe = { q: 'No topo está <code>' + LAB.esc(X) + '</code> e o próximo símbolo é <code>' + LAB.esc(a) + '</code>. Qual produção?', ops: ops.map(CC.txtP), c: ops.indexOf(g.P[p.p]), e: 'É o que diz M[' + LAB.esc(X + ', ' + a) + '].' }; }
+    var t = p.ev === 'casa' ? 'O topo e a entrada são iguais: <strong>casa</strong> <code>' + LAB.esc(a) + '</code> e avança.' : p.ev === 'expande' ? (pe ? 'Consulte a tabela antes de avançar.' : 'M[' + LAB.esc(X + ', ' + a) + '] manda usar <code>' + LAB.esc(CC.txtP(g.P[p.p])) + '</code>.' + (g.P[p.p].d.length ? ' Troca o topo pelo lado direito.' : ' A produção é vazia: só desempilha.')) : p.ev === 'aceita' ? '<strong>Pilha e entrada terminaram juntas: aceita.</strong>' : '<strong>' + LAB.esc(p.acao) + '.</strong>';
+    return { t: t, p: pe, v: [CC.fita(ent, p.pos), { rot: 'Pilha (topo à esquerda): o que falta encontrar', caixas: p.pilha.slice().reverse().map(function (s, k) { return [s, k === 0 ? 'on' : g.N.indexOf(s) >= 0 ? 'info' : '']; }) }].concat(NT ? [mat(g, R.L, pe ? [] : [[X, a]])] : []).concat(i === R.passos.length - 1 ? [CC.arvore(R.arvore, { dy: 46 })] : []) };
+  });
+} });
+})();
+</script>
+</body>
+</html>

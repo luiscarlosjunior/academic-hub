@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="./">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mapa do conhecimento · AcademicHub</title>
+<meta name="description" content="Como os temas das disciplinas se ligam, o que estudar antes de cada assunto e percursos de estudo que atravessam disciplinas.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="assets/css/laboratorios.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎓</text></svg>">
+<style>
+.mp { width: 100%; height: auto; display: block; }
+.mp path { fill: none; stroke: var(--lab-off); transition: stroke .2s, opacity .2s; opacity: .55; }
+.mp path.on { stroke: var(--lab-on); opacity: 1; } .mp path.fora { opacity: .1; }
+.mp g { cursor: pointer; transition: opacity .2s; } .mp g.fora { opacity: .4; }
+.mp text { fill: var(--lab-t); font: 600 16px Inter, sans-serif; text-anchor: middle; }
+.mp g:focus { outline: none; } .mp g:focus circle, .mp g:hover circle { stroke: var(--lab-t); stroke-width: 3; }
+.pc { border: 1px solid var(--ah-border); border-radius: .8rem; padding: 1rem 1.15rem; }
+.pc + .pc { margin-top: .7rem; }
+.pc summary { cursor: pointer; display: flex; gap: .8rem; align-items: center; }
+.pc summary b { color: var(--lab-t); font-size: .95rem; display: block; } .pc summary span { color: var(--lab-m); font-size: .82rem; }
+.pc ol { margin-top: .9rem; display: grid; gap: .35rem; counter-reset: p; }
+.pc li { counter-increment: p; display: flex; gap: .7rem; font-size: .86rem; color: var(--lab-m); align-items: baseline; }
+.pc li::before { content: counter(p); font: 600 .75rem 'Fira Code', monospace; min-width: 1.3rem; text-align: right; }
+.pc li.feito::before { content: '✓'; color: var(--lab-ok); }
+.pc li a { color: var(--lab-info); text-decoration: underline; text-underline-offset: 3px; }
+#mp-tema { width: 100%; background: var(--ah-bg, transparent); border: 1px solid var(--ah-border); border-radius: .6rem; padding: .6rem .8rem; color: var(--lab-t); font-size: .875rem; }
+</style>
+</head>
+<body class="min-h-full flex flex-col">
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+<main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+  <div class="max-w-3xl">
+    <h1 class="text-3xl sm:text-4xl font-extrabold text-white mb-3">Mapa do conhecimento</h1>
+    <p class="ah-lead">As disciplinas conversam entre si. Aqui você vê por onde passam essas ligações, descobre o que estudar antes de um assunto difícil e escolhe um percurso com começo, meio e fim.</p>
+  </div>
+
+  <section class="ah-card p-6 sm:p-8">
+    <h2 class="ah-h2 mb-2">O que estudar antes de um tema</h2>
+    <p class="text-sm text-slate-400 mb-4 max-w-3xl">Escolha um tema. A lista mostra os pré-requisitos em ordem de estudo, inclusive os de outras disciplinas, e depois para onde ele leva.</p>
+    <label class="sr-only" for="mp-tema">Tema</label>
+    <select id="mp-tema"></select>
+    <div id="mp-tema-out" class="grid lg:grid-cols-2 gap-6 mt-6"></div>
+  </section>
+
+  <section class="ah-card p-6 sm:p-8">
+    <h2 class="ah-h2 mb-2">Como as disciplinas se ligam</h2>
+    <p class="text-sm text-slate-400 mb-4 max-w-3xl">Cada linha reúne as ligações entre duas disciplinas: quanto mais grossa, mais temas em comum. Selecione uma disciplina para ver quais são.</p>
+    <div class="grid lg:grid-cols-5 gap-8 items-start">
+      <div id="mp-grafo" class="lg:col-span-3"></div>
+      <div id="mp-lista" class="lg:col-span-2"></div>
+    </div>
+  </section>
+
+  <section class="ah-card p-6 sm:p-8" id="percursos">
+    <h2 class="ah-h2 mb-2">Percursos de estudo</h2>
+    <p class="text-sm text-slate-400 mb-5 max-w-3xl">Cada percurso atravessa várias disciplinas com um objetivo. Os temas que você marcou como concluídos já aparecem assinalados.</p>
+    <div id="mp-percursos"></div>
+  </section>
+</main>
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+<script src="assets/js/data.js"></script>
+<script src="assets/js/conexoes.js"></script>
+<script src="assets/js/hub.js?v=tema3"></script>
+<script>
+(function () {
+  const C = AH_CONEXOES, D = AH_DATA.disciplinas, $ = id => document.getElementById(id);
+  const todos = new Map(D.flatMap(d => d.topicos.map(t => [d.id + '/' + t.id, { d, t, id: d.id + '/' + t.id }])));
+  const link = x => `<a href="${AH.topicUrl(x.d, x.t)}">${x.t.titulo}</a>`;
+  const maius = s => s[0].toUpperCase() + s.slice(1);
+  const item = (x, por) => `<a class="cx-item" href="${AH.topicUrl(x.d, x.t)}"><i class="fa-solid ${x.t.icone}"></i><b>${x.t.titulo} <small>· ${x.d.curto}</small></b><span>${maius(por)}.</span></a>`;
+
+  /* ---------- Pré-requisitos de um tema, em ordem topológica ---------- */
+  const sel = $('mp-tema');
+  sel.innerHTML = D.map(d => `<optgroup label="${d.nome}">${d.topicos.map(t => `<option value="${d.id}/${t.id}">${t.titulo}</option>`).join('')}</optgroup>`).join('');
+  function prerequisitos(id, nivel) {
+    const prof = new Map();                       /* tema -> distância até o destino */
+    let fila = [id];
+    for (let n = 1; n <= nivel; n++) {
+      const prox = [];
+      fila.forEach(k => C.pontes.filter(p => p.para.id === k).forEach(p => {
+        if (p.de.id !== id && !prof.has(p.de.id)) { prof.set(p.de.id, { n, por: p }); prox.push(p.de.id); }
+      }));
+      fila = prox;
+    }
+    return [...prof.entries()].sort((a, b) => b[1].n - a[1].n);
+  }
+  function tema() {
+    const x = todos.get(sel.value), pre = prerequisitos(x.id, 3), dep = C.pontes.filter(p => p.de.id === x.id);
+    $('mp-tema-out').innerHTML = `<div><h3 class="ah-h3 mb-3">Antes, nesta ordem</h3>${pre.length
+      ? `<div class="cx-lista">${pre.map(([, v]) => item(v.por.de, v.por.por + (v.n > 1 ? ' (prepara para ' + v.por.para.t.titulo + ')' : ''))).join('')}</div>`
+      : '<p class="text-sm text-slate-400">Nenhum pré-requisito: é um bom ponto de partida.</p>'}</div>
+      <div><h3 class="ah-h3 mb-3">Depois de ${link(x).replace('<a ', '<a class="text-indigo-400 underline" ')}</h3>${dep.length
+      ? `<div class="cx-lista">${dep.map(p => item(p.para, p.por)).join('')}</div>`
+      : '<p class="text-sm text-slate-400">Este é um tema de chegada. Escolha um percurso abaixo para continuar.</p>'}</div>`;
+  }
+  const pedido = new URLSearchParams(location.search).get('t');
+  sel.value = todos.has(pedido) ? pedido : 'ia/20-transformers-agentes';
+  sel.addEventListener('change', () => { tema(); history.replaceState(null, '', '?t=' + encodeURIComponent(sel.value)); });
+  tema();
+
+  /* ---------- Grafo das disciplinas ---------- */
+  const RX = 205, RY = 245, cx = 440, cy = 290, pos = {};
+  D.forEach((d, i) => { const a = i / D.length * 2 * Math.PI - Math.PI / 2; pos[d.id] = [cx + RX * Math.cos(a), cy + RY * Math.sin(a)]; });
+  const pares = {};
+  C.pontes.forEach(p => { if (p.de.d !== p.para.d) { const k = [p.de.d.id, p.para.d.id].sort().join('|'); (pares[k] = pares[k] || []).push(p); } });
+  $('mp-grafo').innerHTML = `<svg class="mp" viewBox="0 0 880 570" role="group" aria-label="Grafo das disciplinas">${Object.entries(pares).map(([k, ps]) => {
+    const [a, b] = k.split('|').map(i => pos[i]);
+    return `<path data-par="${k}" d="M${a} Q${cx} ${cy} ${b}" stroke-width="${1 + ps.length * 0.9}"/>`;
+  }).join('')}${D.map(d => {
+    const [x, y] = pos[d.id], lado = Math.abs(x - cx) < 20 ? 0 : Math.sign(x - cx);   // rótulo para fora do círculo
+    return `<g data-d="${d.id}" tabindex="0" role="button" aria-label="${d.nome}"><circle cx="${x}" cy="${y}" r="21" fill="${d.corHex}"/><text x="${x + lado * 29}" y="${lado ? y + 6 : y < cy ? y - 28 : y + 40}" style="text-anchor:${['end', 'middle', 'start'][lado + 1]}">${d.curto}</text></g>`;
+  }).join('')}</svg>`;
+  function escolhe(id) {
+    const viz = new Set([id]);
+    document.querySelectorAll('.mp path').forEach(p => {
+      const on = p.dataset.par.split('|').includes(id);
+      p.setAttribute('class', on ? 'on' : 'fora');
+      if (on) p.dataset.par.split('|').forEach(z => viz.add(z));
+    });
+    document.querySelectorAll('.mp g').forEach(g => g.setAttribute('class', viz.has(g.dataset.d) ? '' : 'fora'));
+    const d = D.find(z => z.id === id), ps = C.pontes.filter(p => (p.de.d === d) !== (p.para.d === d));
+    $('mp-lista').innerHTML = `<h3 class="ah-h3 mb-3">${d.nome}: ${ps.length} ligações com outras disciplinas</h3><div class="cx-lista" style="max-height:34rem;overflow:auto">${ps.map(p => `
+      <div class="cx-item"><i class="fa-solid ${p.de.d === d ? 'fa-arrow-up-right-from-square' : 'fa-arrow-down'}"></i><b>${link(p.de)} <small>· ${p.de.d.curto}</small> → ${link(p.para)} <small>· ${p.para.d.curto}</small></b><span>${maius(p.por)}.</span></div>`).join('')}</div>`;
+  }
+  document.querySelectorAll('.mp g').forEach(g => {
+    g.addEventListener('click', () => escolhe(g.dataset.d));
+    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); escolhe(g.dataset.d); } });
+  });
+  escolhe(todos.has(pedido) ? pedido.split('/')[0] : 'ia');
+
+  /* ---------- Percursos ---------- */
+  $('mp-percursos').innerHTML = C.percursos.map(p => {
+    const ok = p.passos.filter(x => AH.isDone(x.id)).length, min = p.passos.reduce((s, x) => s + x.t.minutos, 0);
+    return `<details class="pc"><summary><i class="fa-solid ${p.icone} text-indigo-400 text-lg w-6 text-center"></i><div><b>${p.nome}</b><span>${p.meta} ${p.passos.length} temas, cerca de ${Math.round(min / 60)} h de leitura${ok ? `; ${ok} concluído${ok > 1 ? 's' : ''}` : ''}.</span></div></summary><ol>${
+      p.passos.map(x => `<li class="${AH.isDone(x.id) ? 'feito' : ''}"><span>${link(x)} · ${x.d.curto}</span></li>`).join('')}</ol></details>`;
+  }).join('');
+})();
+</script>
+</body>
+</html>

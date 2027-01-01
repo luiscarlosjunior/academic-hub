@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="hpc/05-mpi-passagem-mensagens">
@@ -144,6 +145,45 @@ MPI_Allreduce(&amp;local, &amp;total, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);</
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-orange-400 mr-2"></i>O preço de uma mensagem</h2>
+<div class="ah-prose">
+<p>Um modelo simples explica quase todo comportamento de um programa MPI. O tempo de uma mensagem de m bytes é:</p>
+</div>
+<pre class="ah-code my-4"><code>T(m) = α + m / B</code></pre>
+<div class="ah-prose">
+<p>α é a <strong>latência</strong>, fixa, de um a alguns microssegundos em redes de supercomputador. B é a <strong>largura de banda</strong>. Com α = 2 µs e B = 10 GB/s, mandar 8 bytes custa 2,0008 µs, e mandar 20.000 bytes, 4 µs. Consequência: mil mensagens de 8 bytes custam 2.000 µs; <strong>uma</strong> de 8.000 bytes, 2,8 µs. <strong>Junte mensagens.</strong></p>
+<h3>Superfície e volume</h3>
+<p>Em uma simulação, o cálculo é proporcional ao número de células (volume), e a comunicação, à fronteira (superfície). Cortar uma malha N × N em P faixas dá a cada processo 2N células de fronteira. Cortar em √P × √P quadrados dá 4N/√P. Com P = 64, são 2N contra 0,5N, quatro vezes menos dados. O corte em faixas ainda vale com poucos processos, pois tem só dois vizinhos.</p>
+<h3>Coletivas são algoritmos</h3>
+<p><code>MPI_Allreduce</code> não manda tudo para o processo 0. Ela combina em árvore ou em anel, e o número de etapas cresce com <code>log₂ P</code>. Com 1.024 processos, são 10 etapas em vez de 1.023. Um laço de <code>MPI_Send</code> escrito à mão é quase sempre pior.</p>
+<h3>Deadlock: por que às vezes "funciona"</h3>
+<p>Se todos fazem <code>Send</code> antes de <code>Recv</code>, o programa pode rodar com mensagens pequenas, pois a biblioteca as guarda em um buffer, e travar com grandes. O código sempre esteve errado. Use <code>MPI_Sendrecv</code> ou as versões não bloqueantes, com <code>MPI_Waitall</code>. Com <code>Isend</code>, não toque no buffer até o <code>Wait</code>.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Todos os processos precisam chamar a <strong>mesma</strong> coletiva, na mesma ordem. Um <code>if (rank == 0) MPI_Bcast(...)</code> trava o programa: os demais nunca entram na chamada.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: faixas ou quadrados?" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-orange-400 mr-2"></i>Laboratório: faixas ou quadrados?</h2>
+<div class="ah-prose">
+<p>Divida uma malha N × N e compare o tempo de cálculo com o de troca de bordas. Procure o ponto em que mais processos deixam de ajudar.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-orange-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Um programa envia 1.000 valores <code>double</code>, um por mensagem, com α = 2 µs e B = 10 GB/s. Quanto se ganha ao agrupar?</summary><div><div class="ah-prose">
+<p>Separados: 1.000 × (2 + 0,0008) ≈ 2.001 µs. Juntos: 2 + 8.000/10.000 = 2,8 µs. Cerca de 700 vezes mais rápido, sem mudar o cálculo.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Na escalabilidade fraca, o tempo por passo sobe de 10 ms (1 processo) para 12,5 ms (1.024). Qual a eficiência e o que investigar?</summary><div><div class="ah-prose">
+<p>10/12,5 = 80%. Como o trabalho por processo é constante, o acréscimo é comunicação. A troca de bordas não cresce com P nesse regime, então o suspeito são as coletivas, como o teste de convergência. Uma saída: testar a cada 10 passos.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-5"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
   <div class="space-y-5">
@@ -182,5 +222,14 @@ MPI_Allreduce(&amp;local, &amp;total, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);</
 
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js?v=tema3"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+LAB.sim('lab-tema',{controles:[{id:'n',r:'N (malha N × N)',ops:[[1000,'1.000'],[4000,'4.000'],[16000,'16.000']],v:4000},{id:'a',r:'Latência α',min:0.5,max:50,passo:0.5,v:2,u:' µs'},{id:'b',r:'Banda',min:1,max:50,v:10,u:' GB/s'},{id:'p',r:'Processos (marca no gráfico)',ops:[4,16,64,256,1024].map(x=>[x,''+x]),v:64}],saida:v=>{
+ const cel=1e-3,calc=p=>v.n*v.n*cel/p,f1=p=>2*(v.a+v.n*8/(v.b*1000)),f2=p=>4*(v.a+v.n/Math.sqrt(p)*8/(v.b*1000)),Ps=[1,4,16,64,256,1024,4096],s=(c,p)=>p===1?1:calc(1)/(calc(p)+c(p)),p=v.p;
+ return [LAB.linhas({series:[{n:'ideal',pts:Ps.map(x=>[x,x]),cor:'off',trac:1},{n:'faixas',pts:Ps.map(x=>[x,s(f1,x)]),cor:'warn'},{n:'quadrados',pts:Ps.map(x=>[x,s(f2,x)]),cor:'ok'}],x:'processos (escala log)',y:'speedup (log)',xlog:1,ylog:1,marca:p}),{tab:{c:['com '+p+' processos','cálculo por passo','comunicação','eficiência'],l:[['faixas',LAB.fmt(calc(p),1)+' µs',LAB.fmt(f1(p),1)+' µs',LAB.fmt(s(f1,p)/p*100,0)+'%'],['quadrados',LAB.fmt(calc(p),1)+' µs',LAB.fmt(f2(p),1)+' µs',LAB.fmt(s(f2,p)/p*100,0)+'%']]}},LAB.nota('Modelo: 1 ns por célula, 2 vizinhos nas faixas e 4 nos quadrados, trocas sem sobreposição. '+(f1(p)<f2(p)?'Aqui as faixas ganham: a latência de quatro mensagens pesa mais que o volume.':'Aqui os quadrados ganham: a fronteira menor compensa as duas mensagens a mais.'))]}})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

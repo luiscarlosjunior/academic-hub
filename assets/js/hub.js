@@ -53,6 +53,39 @@
     return disciplina.topicos.findIndex(t => t.id === topicoId);
   };
 
+  /* Número mostrado ao aluno. Os textos citam "tópico 8" pelo número do arquivo; ele é
+     usado sempre que a ordem de leitura o respeita. Senão, conta-se dentro da trilha. */
+  AH.numeroTopico = function (d, t) {
+    const serie = k => d.topicos.filter(x => x.trilha === k);
+    const nums = ts => ts.map(x => +(x.id.match(/^\d+/) || [NaN])[0]);
+    const completa = ns => ns.every(x => !isNaN(x));
+    const series = (d.trilhas ? d.trilhas.map(x => x.id) : [undefined]).map(k => nums(serie(k)));
+    const emOrdem = series.filter(completa).every(ns => ns.every((x, i) => i === 0 || x > ns[i - 1]));
+    const minha = serie(t.trilha), ns = nums(minha), i = minha.indexOf(t);
+    return emOrdem && completa(ns) ? ns[i] : i + 1;
+  };
+
+  /* Transforma "tópico 8" do texto em link para o tópico 08 da mesma disciplina */
+  AH.ligarCitacoes = function (d, atual) {
+    const main = document.querySelector('main');
+    if (!main) return;
+    const w = document.createTreeWalker(main, NodeFilter.SHOW_TEXT, {
+      acceptNode: n => /tópicos? \d/i.test(n.data) && !n.parentElement.closest('a,pre,code,script,button,h1,h2,svg,textarea,.ah-quiz,.lab') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
+    });
+    const nos = [];
+    while (w.nextNode()) nos.push(w.currentNode);
+    nos.forEach(n => {
+      if (/^\s*(de|da) [A-Z]/.test(n.data.split(/tópicos? [\d, e]+/i)[1] || '')) return;   /* cita outra disciplina */
+      const s = document.createElement('span');
+      s.innerHTML = n.data.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
+        .replace(/tópicos? \d{1,2}(?:(?:, | e )\d{1,2})*/gi, m => m.replace(/\d{1,2}/g, k => {
+          const t = d.topicos.find(x => x.id.startsWith(k.padStart(2, '0') + '-'));
+          return t && t !== atual ? `<a href="${AH.topicUrl(d, t)}" title="${t.titulo}" class="ah-cita">${k}</a>` : k;
+        }));
+      n.replaceWith(...s.childNodes);
+    });
+  };
+
   AH.topicUrl = function (disciplina, topico) {
     return AH.root() + 'disciplinas/' + disciplina.slug + '/topicos/' + topico.id + '.html';
   };
@@ -106,6 +139,7 @@
         </a>
         <nav class="flex items-center gap-1" aria-label="Navegação principal">
           <a href="${root}index.html" class="ah-nav-link"><i class="fa-solid fa-house"></i><span class="hidden sm:inline">Início</span></a>
+          <a href="${root}mapa.html" class="ah-nav-link"><i class="fa-solid fa-diagram-project"></i><span class="hidden sm:inline">Mapa</span></a>
           <details class="ah-menu" data-menu>
             <summary class="ah-nav-link cursor-pointer list-none" aria-haspopup="true">
               <i class="fa-solid ${atual ? atual.icone : 'fa-table-cells-large'} text-indigo-400"></i>
@@ -144,7 +178,6 @@
     /* Trilha do tópico: a numeração e a navegação anterior/próximo ficam dentro dela */
     const trilha = (d.trilhas || []).find(x => x.id === t.trilha) || null;
     const serie = d.topicos.filter(x => !t.trilha || x.trilha === t.trilha);
-    const j = serie.findIndex(x => x.id === t.id);
     const key = d.id + '/' + t.id;
 
     document.title = t.titulo + ' · ' + d.nome + ' · AcademicHub';
@@ -158,7 +191,7 @@
           <i class="fa-solid fa-chevron-right text-[9px] text-slate-600"></i>
           <a href="${root}disciplinas/${d.slug}/index.html" class="hover:text-indigo-400 transition">${d.nome}</a>
           <i class="fa-solid fa-chevron-right text-[9px] text-slate-600"></i>
-          <span class="text-slate-300">${trilha ? trilha.nome + ' · ' : ''}Tópico ${String(j + 1).padStart(2, '0')}</span>
+          <span class="text-slate-300">${trilha ? trilha.nome + ' · ' : ''}Tópico ${String(AH.numeroTopico(d, t)).padStart(2, '0')}</span>
         </nav>
         <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-5">
           <div class="flex items-start gap-4">
@@ -222,13 +255,20 @@
     /* --- Navegação anterior / próximo -------------------------------- */
     const nav = document.getElementById('ah-topic-nav');
     if (nav) {
-      const prev = j > 0 ? serie[j - 1] : null;
-      const next = j < serie.length - 1 ? serie[j + 1] : null;
+      /* No fim de uma trilha, a leitura segue para a próxima trilha da disciplina */
+      const ordem = d.trilhas ? d.trilhas.flatMap(x => d.topicos.filter(y => y.trilha === x.id)) : d.topicos;
+      const o = ordem.findIndex(x => x.id === t.id);
+      const prev = ordem[o - 1] || null;
+      const next = ordem[o + 1] || null;
+      const nomeTrilha = tp => {
+        const x = tp.trilha !== t.trilha && (d.trilhas || []).find(y => y.id === tp.trilha);
+        return x ? ' · trilha ' + x.nome : '';
+      };
       const card = (tp, dir) => tp ? `
         <a href="${AH.topicUrl(d, tp)}" class="ah-card ah-card-hover p-4 flex items-center gap-3 ${dir === 'next' ? 'sm:flex-row-reverse sm:text-right' : ''}">
           <i class="fa-solid fa-${dir === 'next' ? 'arrow-right' : 'arrow-left'} text-indigo-400"></i>
           <div class="min-w-0">
-            <div class="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">${dir === 'next' ? 'Próximo tópico' : 'Tópico anterior'}</div>
+            <div class="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">${dir === 'next' ? 'Próximo tópico' : 'Tópico anterior'}${nomeTrilha(tp)}</div>
             <div class="text-sm text-white font-semibold truncate">${tp.titulo}</div>
           </div>
         </a>` : `<div class="hidden sm:block"></div>`;
@@ -245,8 +285,70 @@
         </div>`;
     }
 
+    AH.ligarCitacoes(d, t);
+
     /* --- Rodapé ------------------------------------------------------- */
     AH.mountFooter();
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* Conexões entre temas e leituras comentadas (assets/js/conexoes.js)  */
+  /* ------------------------------------------------------------------ */
+  AH.carregarConexoes = function (pronto) {
+    if (global.AH_CONEXOES) return pronto(global.AH_CONEXOES);
+    const s = document.createElement('script');
+    s.src = AH.root() + 'assets/js/conexoes.js';
+    s.onload = () => pronto(global.AH_CONEXOES);
+    document.head.appendChild(s);
+  };
+
+  AH.mountConexoes = function (key) {
+    const main = document.querySelector('main');
+    if (!main || !global.AH_DATA) return;
+    if (!document.querySelector('link[href*="laboratorios.css"]')) {
+      const l = document.createElement('link');
+      l.rel = 'stylesheet';
+      l.href = AH.root() + 'assets/css/laboratorios.css';
+      document.head.appendChild(l);
+    }
+    AH.carregarConexoes(C => {
+      const url = x => AH.topicUrl(x.d, x.t);
+      const antes = C.pontes.filter(p => p.para.id === key);
+      const depois = C.pontes.filter(p => p.de.id === key);
+      const ler = C.leituras[key] || [];
+
+      const hero = document.getElementById('ah-topic-hero');
+      if (hero && antes.length) {
+        hero.insertAdjacentHTML('beforeend', `<p class="cx-antes"><strong>Ajuda ter visto antes:</strong> ${
+          antes.slice(0, 4).map(p => `<a href="${url(p.de)}" title="${p.por}">${p.de.t.titulo}</a>`).join('<span aria-hidden="true">·</span>')}</p>`);
+      }
+      const item = (x, por, ico) => `<a class="cx-item" href="${url(x)}"><i class="fa-solid ${ico}"></i><b>${x.t.titulo} <small>· ${x.d.curto}</small></b><span>${por[0].toUpperCase() + por.slice(1)}.</span></a>`;
+      const bloco = (titulo, ps, lado) => ps.length ? `<h3>${titulo}</h3></div><div class="cx-lista mt-3 mb-5">${ps.map(p => item(p[lado], p.por, p[lado].t.icone)).join('')}</div><div class="ah-prose">` : '';
+      const sec = (id, toc, ico, corpo) => `<section id="${id}" data-toc="${toc}" class="ah-card p-6 sm:p-8"><h2 class="ah-h2 mb-3"><i class="fa-solid ${ico} text-indigo-400 mr-2"></i>${toc}</h2>${corpo}</section>`;
+
+      const novas = [];
+      if (antes.length || depois.length) novas.push(sec('conexoes', 'Conexões com outros temas', 'fa-diagram-project',
+        `<div class="ah-prose"><p>Este assunto não vive sozinho. Veja de onde ele vem e onde volta a aparecer no curso, com o motivo de cada ligação.</p>${
+          bloco('De onde vem', antes, 'de')}${bloco('Onde reaparece', depois, 'para')}<p><a href="${AH.root()}mapa.html?t=${encodeURIComponent(key)}" class="ah-cita">Ver este tema no mapa do conhecimento</a></p></div>`));
+      if (ler.length) novas.push(sec('leituras', 'Leituras comentadas', 'fa-book-open-reader',
+        `<div>${ler.map(r => `<div class="cx-ref"><a href="${r.url}" target="_blank" rel="noopener">${r.ref}</a>${r.livre ? '<span class="cx-sel">acesso livre</span>' : ''}<p><strong>${r.trecho[0].toUpperCase() + r.trecho.slice(1)}</strong>: ${r.para}.</p></div>`).join('')}</div>`));
+      const ref = document.getElementById('referencias');
+      const html = novas.join('');
+      if (ref && ref.parentElement === main) ref.insertAdjacentHTML('beforebegin', html); else main.insertAdjacentHTML('beforeend', html);
+
+      const toc = document.getElementById('ah-toc');
+      if (toc) ['conexoes', 'leituras'].forEach(id => {
+        const s = document.getElementById(id);
+        if (!s) return;
+        const a = document.createElement('a');
+        a.href = '#' + id;
+        a.className = 'block px-3 py-2 rounded-lg text-xs text-slate-400 hover:text-white hover:bg-slate-700/40 transition border-l-2 border-transparent';
+        a.textContent = s.dataset.toc;
+        const r = toc.querySelector('[data-toc-link="referencias"]');
+        if (r) r.before(a); else toc.appendChild(a);
+      });
+      if (location.hash === '#conexoes' || location.hash === '#leituras') document.querySelector(location.hash).scrollIntoView();
+    });
   };
 
   /* ------------------------------------------------------------------ */
@@ -700,6 +802,7 @@
       AH.mountGuia();
       AH.initReveal();
       AH.initMermaid();
+      AH.mountConexoes(page);
     }
     AH.initStepper();
   };

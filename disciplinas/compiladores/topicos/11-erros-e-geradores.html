@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Erros de sintaxe e geradores de analisadores · Compiladores · AcademicHub</title>
+<meta name="description" content="Recuperação de erros sintáticos em modo pânico, nível de frase e produções de erro; boas mensagens; e uso de geradores de analisadores como Flex, Bison e ANTLR.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/11-erros-e-geradores">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-screwdriver-wrench text-fuchsia-400 mr-2"></i>O compilador passa a maior parte da vida lendo programas errados</h2>
+<div class="ah-prose">
+<p>Os livros mostram o que fazer com programas certos. Na prática, o compilador roda dezenas de vezes sobre código incompleto antes de cada versão que funciona. E o editor que sublinha erros enquanto você digita analisa um programa quebrado a <strong>cada tecla</strong>.</p>
+<p>Um bom analisador precisa:</p>
+<ol><li><strong>Localizar</strong> o erro com precisão.</li><li><strong>Explicar</strong> de forma que ajude a consertar.</li><li><strong>Continuar</strong>, para mostrar os outros erros em uma só passada.</li><li><strong>Não inventar</strong> erros que são só consequência do primeiro.</li></ol>
+<p>Os itens 3 e 4 brigam entre si. Este tópico é sobre equilibrá-los, e sobre as ferramentas que fazem o trabalho pesado.</p>
+</div>
+</section>
+
+<section id="panico" data-toc="Modo pânico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-person-running text-sky-400 mr-2"></i>Modo pânico: pular até um lugar seguro</h2>
+<div class="ah-prose">
+<p>É a técnica mais usada. Ao encontrar um erro, descarte símbolos até achar um <strong>ponto de sincronização</strong>: um símbolo em que dá para recomeçar com confiança. Bons candidatos são <code>;</code>, <code>}</code> e palavras que iniciam comandos, como <code>if</code> e <code>while</code>.</p>
+</div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> Você está lendo em voz alta e perde uma linha. Não tenta adivinhar a palavra que faltou: pula para o próximo ponto final e segue dali.</div></div>
+<div class="ah-prose">
+<p>Na análise LL(1), os conjuntos do tópico 6 dizem onde parar. Com o não terminal A no topo e um símbolo que não serve:</p>
+<ul><li>se o símbolo está em <strong>FOLLOW(A)</strong>, desista de A: desempilhe-o e continue, como se ele tivesse terminado;</li><li>se não está, <strong>descarte</strong> o símbolo e tente de novo;</li><li>se A é o único símbolo da pilha, desistir dele encerraria tudo: também é melhor <strong>descartar</strong>;</li><li>se o topo é um terminal que não casa, desempilhe-o e avise: "faltou <code>)</code>".</li></ul>
+</div>
+<div id="lab-panico" class="my-4"></div>
+<div class="ah-prose">
+<p>O analisador sempre avança: ou consome entrada, ou diminui a pilha. Por isso nunca entra em laço.</p>
+</div>
+</section>
+
+<section id="outras" data-toc="Outras estratégias" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-wrench text-emerald-400 mr-2"></i>Outras três estratégias</h2>
+<div class="ah-prose">
+<ul><li><strong>Nível de frase</strong>: um conserto local. Encontrou <code>,</code> onde devia haver <code>;</code>? Troque e siga. O Clang faz isso e mostra a sugestão. A Mini também: ela supõe o <code>;</code> ou o <code>)</code> que faltou e continua.</li><li><strong>Produções de erro</strong>: inclua na gramática os erros comuns. Uma regra para <code>if (a = b)</code> permite dizer "você quis escrever <code>==</code>?".</li><li><strong>Correção global</strong>: achar o menor número de mudanças que torna o programa válido. É bonita e cara demais. Ficou na teoria.</li></ul>
+<h3>Erros em cascata</h3>
+<p>Um <code>{</code> a menos pode gerar cinquenta mensagens. Duas defesas simples:</p>
+<ol><li>Depois de um erro, só informe o próximo quando <strong>alguns símbolos</strong> tiverem sido aceitos com sucesso. O Bison exige três.</li><li>Nomes que deram erro na declaração recebem um tipo especial "erro", que combina com tudo. Assim o problema não se repete a cada uso.</li></ol>
+</div>
+<div id="lab-mini" class="my-4"></div>
+</section>
+
+<section id="mensagens" data-toc="Mensagens que ajudam" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-comment-dots text-amber-400 mr-2"></i>Escrevendo uma mensagem que ajuda</h2>
+<div class="ah-prose">
+<p>Compare as duas mensagens para o mesmo programa:</p>
+</div>
+<pre class="ah-code my-4"><code>syntax error near line 8</code></pre>
+<pre class="ah-code my-4"><code>linha 7: falta ';' depois da expressão
+    7 |     total = preco + taxa
+      |                         ^ insira ';' aqui</code></pre>
+<div class="ah-prose">
+<p>Os princípios da segunda:</p>
+<ul><li><strong>Aponte para onde consertar</strong>, e não para onde o analisador percebeu. O <code>;</code> falta no fim da linha 7; o erro só é notado na 8.</li><li><strong>Fale a língua do programador.</strong> "Esperava expressão" é melhor que "token inesperado RPAREN".</li><li><strong>Diga o que era esperado</strong>, se forem poucas opções. Listar 30 símbolos não ajuda.</li><li><strong>Mostre o contexto.</strong> "Para fechar o <code>(</code> aberto na linha 3" economiza minutos.</li></ul>
+<p>Rust e Elm investiram nisso e mudaram a expectativa de toda uma geração de linguagens.</p>
+</div>
+</section>
+
+<section id="bison" data-toc="Flex e Bison" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-gear text-violet-400 mr-2"></i>Flex e Bison: a dupla clássica</h2>
+<div class="ah-prose">
+<p>O Flex gera o analisador léxico (tópico 4) e o Bison, o sintático, LALR(1) por padrão. Uma calculadora completa:</p>
+</div>
+<pre class="ah-code my-4"><code>%{
+#include &lt;stdio.h&gt;
+int yylex(void);  void yyerror(const char *m) { fprintf(stderr, "%s\n", m); }
+%}
+%define parse.error verbose
+%token NUM
+%left '+' '-'
+%left '*' '/'
+%%
+programa : %empty
+         | programa linha ;
+linha    : expr '\n'        { printf("= %d\n", $1); }
+         | error '\n'       { yyerrok; } ;         /* modo pânico até o fim da linha */
+expr     : NUM              { $$ = $1; }
+         | expr '+' expr    { $$ = $1 + $3; }
+         | expr '-' expr    { $$ = $1 - $3; }
+         | expr '*' expr    { $$ = $1 * $3; }
+         | expr '/' expr    { if ($3 == 0) { yyerror("divisao por zero"); YYERROR; } $$ = $1 / $3; }
+         | '(' expr ')'     { $$ = $2; } ;
+%%
+int main(void) { return yyparse(); }</code></pre>
+<div class="ah-prose">
+<p>Como ler:</p>
+<ul><li><code>$$</code> é o valor do lado esquerdo; <code>$1</code>, <code>$2</code>, <code>$3</code> são os valores dos símbolos do lado direito, na ordem. A ação roda no momento da <strong>redução</strong>.</li><li><code>%left</code> resolve os conflitos (tópico 10).</li><li><code>error</code> é um símbolo especial. Em caso de erro, o Bison desempilha até um estado que aceite <code>error</code> e descarta a entrada até o símbolo seguinte, aqui o fim da linha.</li></ul>
+</div>
+</section>
+
+<section id="antlr" data-toc="ANTLR" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-leaf text-rose-400 mr-2"></i>ANTLR: a escolha comum hoje</h2>
+<div class="ah-prose">
+<p>O ANTLR 4 gera analisadores <strong>descendentes</strong> em Java, Python, C#, JavaScript, Go e outras. Léxico e sintático ficam no mesmo arquivo:</p>
+</div>
+<pre class="ah-code my-4"><code>grammar Calc;
+prog : expr EOF ;
+expr : expr op=('*'|'/') expr     # MulDiv
+     | expr op=('+'|'-') expr     # SomaSub
+     | NUM                        # Numero
+     | '(' expr ')'               # Parenteses ;
+NUM  : [0-9]+ ;
+WS   : [ \t\r\n]+ -&gt; skip ;</code></pre>
+<div class="ah-prose">
+<p>Duas diferenças chamam a atenção. A recursão à esquerda direta <strong>é permitida</strong>: o ANTLR a reescreve. E a precedência é a <strong>ordem</strong> das alternativas, com a mais forte primeiro. Ele olha quantos símbolos forem necessários, com um algoritmo chamado ALL(\*), e por isso quase não há conflitos a resolver.</p>
+<p>Em vez de misturar ações na gramática, gera-se um <strong>visitante</strong>: uma classe com um método por alternativa rotulada. A gramática fica limpa e serve para várias linguagens de saída.</p>
+</div>
+</section>
+
+<section id="escolha" data-toc="Qual usar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-signs-post text-teal-400 mr-2"></i>Qual caminho escolher</h2>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Situação</th><th>Sugestão</th></tr></thead><tbody><tr><td>linguagem pequena, mensagens caprichadas</td><td>descendente recursivo à mão</td></tr><tr><td>protótipo ou ler um formato existente</td><td>ANTLR: há centenas de gramáticas prontas</td></tr><tr><td>projeto em C, gramática estável</td><td>Flex e Bison</td></tr><tr><td>editor que analisa a cada tecla</td><td>Tree-sitter: LR incremental, tolerante a erros</td></tr><tr><td>gramática ambígua por natureza</td><td>GLR: segue todas as opções em paralelo</td></tr></tbody></table></div>
+<div class="ah-callout ah-callout-ok my-4"><i class="fa-solid fa-circle-check mt-1" aria-hidden="true"></i><div><strong>Guarde isto.</strong> Escreva <strong>um</strong> analisador à mão antes de usar um gerador. Os relatórios de conflito do gerador só fazem sentido para quem sabe o que ele está construindo.</div></div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. No modo pânico, por que <code>;</code> é melhor ponto de sincronização que <code>)</code>?</summary><div><div class="ah-prose">
+<p>Porque <code>;</code> encerra um comando completo, e o próximo símbolo começa algo independente. Um <code>)</code> pode fechar qualquer nível de aninhamento: depois dele, não se sabe em que ponto da estrutura se está, e o risco de erros em cascata é maior.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Com a gramática de expressões LL(1) e a entrada <code>id + ) id</code>, o que o modo pânico faz?</summary><div><div class="ah-prose">
+<p>Depois de <code>+</code>, o topo é T e o símbolo é <code>)</code>. A célula M[T, )] é vazia: erro. Como <code>)</code> está em FOLLOW(T), desiste de T e segue. E' também some com <code>)</code>. Sobra <code>$</code> no topo e <code>) id</code> na entrada: segundo erro, pois há texto além do fim. Confira no laboratório.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. O que acontece na calculadora em Bison se a regra <code>error '\n'</code> for retirada?</summary><div><div class="ah-prose">
+<p>O primeiro erro de sintaxe faz <code>yyparse</code> retornar 1, e o programa termina. Com a regra, a linha ruim é descartada e o usuário pode continuar digitando.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório da Mini, retire um <code>;</code>, um <code>)</code> e um <code>}</code>, um de cada vez. Qual deles produz a pior mensagem? Por quê?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Compile a calculadora em Bison com um analisador léxico em Flex. Acrescente potência, menos unário e variáveis de uma letra.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Escreva a mesma calculadora em ANTLR com um visitante em Python. Compare o número de linhas e a facilidade de acrescentar um operador.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Escolha um erro comum dos seus colegas (como <code>=</code> no lugar de <code>==</code>) e escreva uma produção de erro que gere uma mensagem específica.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Seções 4.1.3, 4.1.4, 4.4.5, 4.8.3 e 4.9.</li>
+<li class="text-slate-300 leading-relaxed">FREE SOFTWARE FOUNDATION. <em>Bison Manual</em>. <a class="ah-cita" href="https://www.gnu.org/software/bison/manual/" target="_blank" rel="noopener">Leitura livre</a>.</li>
+<li class="text-slate-300 leading-relaxed">PARR, Terence. <em>The Definitive ANTLR 4 Reference</em>. 2. ed. Pragmatic Bookshelf, 2013. Documentação oficial: <a class="ah-cita" href="https://github.com/antlr/antlr4/blob/master/doc/index.md" target="_blank" rel="noopener">github.com/antlr/antlr4</a>.</li>
+<li class="text-slate-300 leading-relaxed">NYSTROM, Robert. <em>Crafting Interpreters</em>. 2021. Seção 6.3: recuperação de erros em um analisador à mão. <a class="ah-cita" href="https://craftinginterpreters.com/parsing-expressions.html#syntax-errors" target="_blank" rel="noopener">Leitura livre</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">No modo pânico da análise LL(1), o topo é A e o símbolo está em FOLLOW(A), mas a célula é vazia. O que fazer?</p>
+<button class="ah-quiz-opt">Parar a análise</button>
+<button class="ah-quiz-opt">Descartar o símbolo</button>
+<button class="ah-quiz-opt">Desempilhar A e continuar, como se A tivesse terminado</button>
+<button class="ah-quiz-opt">Voltar ao início do comando</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O símbolo pertence ao que vem depois de A. Descartá-lo jogaria fora um bom ponto de recomeço.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">No Bison, o que é $3 em expr : expr '+' expr?</p>
+<button class="ah-quiz-opt">O terceiro token da entrada</button>
+<button class="ah-quiz-opt">O valor do lado esquerdo</button>
+<button class="ah-quiz-opt">O valor da segunda expr, terceiro símbolo do lado direito</button>
+<button class="ah-quiz-opt">A linha do erro</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Os símbolos do lado direito são numerados a partir de 1, e o '+' é o segundo.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="0">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Como o ANTLR 4 decide que * é mais forte que + na regra expr?</p>
+<button class="ah-quiz-opt">Pela ordem das alternativas: a que vem antes tem maior precedência</button>
+<button class="ah-quiz-opt">Por uma declaração %left</button>
+<button class="ah-quiz-opt">Exigindo um não terminal por nível</button>
+<button class="ah-quiz-opt">Pelo tamanho do token</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O ANTLR reescreve a recursão à esquerda e usa a ordem das alternativas como precedência.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+var G0 = "E -> T E'\nE' -> + T E' | ε\nT -> F T'\nT' -> * F T' | ε\nF -> ( E ) | id";
+CC.roteiro('lab-panico', { controles: [{ id: 'g', r: 'Gramática LL(1)', area: 5, v: G0 }, { id: 'w', r: 'Entrada com erros', texto: true, v: ') id * + id' }], quadros: function (v) {
+  var g = CC.gram(v.g), toks = CC.tokens(g, v.w), R = CC.parseLL(g, toks, { recupera: true }), ent = toks.concat('$'), er = 0, Q = [];
+  if (R.L.conf.length) throw new Error('A gramática não é LL(1).');
+  R.passos.forEach(function (p) {
+    var X = p.pilha[p.pilha.length - 1], a = p.ent[0], rec = p.ev === 'recupera' || p.ev === 'erro'; if (p.ev === 'erro') er++;
+    Q.push({ t: p.ev === 'casa' ? 'Casa <code>' + LAB.esc(a) + '</code>.' : p.ev === 'expande' ? 'Expande por <code>' + LAB.esc(CC.txtP(g.P[p.p])) + '</code>.' : p.ev === 'aceita' ? (er ? '<strong>Chegou ao fim.</strong> A análise encontrou ' + er + ' problema(s) em uma só passada.' : '<strong>Aceita, sem erros.</strong>') : p.ev === 'recupera' ? '<strong>Recuperação:</strong> ' + LAB.esc(p.acao) + '.' : '<strong>' + LAB.esc(p.acao.replace('erro', 'Erro')) + '.</strong>',
+      v: [CC.fita(ent, p.pos), { rot: 'Pilha (topo à esquerda)', caixas: p.pilha.slice().reverse().map(function (s, k) { return [s, k === 0 ? (rec ? 'bad' : 'on') : '']; }) }, { rot: 'FOLLOW: os pontos de sincronização', tab: { c: ['símbolo', 'FOLLOW'], l: g.N.map(function (n) { return [n, CC.conj(R.L.W[n])]; }), on: g.N.indexOf(X) >= 0 ? [g.N.indexOf(X)] : [] } }] });
+  });
+  return Q;
+} });
+CC.sim('lab-mini', { controles: [{ id: 's', r: 'Programa em Mini, com erros de propósito', area: 10, v: 'int a = 3\nint b = (a + 2;\nwhile (b > 0) {\n  b = b - ;\n  print(b);\n}\nif b == 0 print(a);\nprint(a * 2);' }], saida: function (v) {
+  var x = CC.lex(v.s), p = CC.parse(x.t), E = x.erros.concat(p.erros).sort(function (a, b) { return a.l - b.l; }), ls = v.s.split('\n');
+  var bruto = E.map(function (e) { var s = ls[e.l - 1] || ''; return ['linha ' + e.l + ': ' + e.m, '   ' + e.l + ' | ' + s, '     | ' + Array((e.c || 1)).join(' ') + '^'].join('\n'); });
+  return [LAB.cartoes([['erros em uma passada', E.length, E.length ? 'bad' : 'ok'], ['comandos aproveitados', p.prog && p.prog.cmds ? p.prog.cmds.length : '–']])].concat(bruto.map(function (b) { return { cod: b.split('\n') }; })).concat(E.length ? [] : [LAB.nota('Nenhum erro de sintaxe.', 'ok')]);
+} });
+})();
+</script>
+</body>
+</html>

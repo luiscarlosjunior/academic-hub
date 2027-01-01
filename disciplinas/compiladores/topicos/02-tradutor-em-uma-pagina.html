@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Um tradutor completo em uma página · Compiladores · AcademicHub</title>
+<meta name="description" content="Um tradutor de expressões completo em poucas linhas: gramática, analisador descendente recursivo, notação posfixa e execução em uma máquina de pilha, com animação da pilha de chamadas.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/02-tradutor-em-uma-pagina">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-wand-magic-sparkles text-fuchsia-400 mr-2"></i>Primeiro o todo, depois as partes</h2>
+<div class="ah-prose">
+<p>O Livro do Dragão dedica o capítulo 2 a um tradutor pequeno e completo, antes de qualquer teoria. A estratégia é boa: quem já viu o conjunto funcionando entende para que serve cada peça.</p>
+<p>Nosso tradutor recebe expressões como <code>9 - 5 + 2</code> e escreve instruções para uma calculadora de pilha. Ele cabe em uma página, tem analisador léxico, sintático e gerador de código, e você conseguirá escrevê-lo de memória no fim deste tópico.</p>
+</div>
+</section>
+
+<section id="posfixa" data-toc="A saída: notação posfixa" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-layer-group text-sky-400 mr-2"></i>A saída: notação posfixa</h2>
+<div class="ah-prose">
+<p>Na notação <strong>infixa</strong>, a que usamos no papel, o operador fica no meio: <code>9 - 5 + 2</code>. Ela precisa de precedência e parênteses. Na notação <strong>posfixa</strong>, o operador vem depois dos operandos: <code>9 5 - 2 +</code>. Não há parênteses nem regra de precedência, e a ordem já diz tudo.</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Infixa</th><th>Posfixa</th><th>Leitura</th></tr></thead><tbody><tr><td><code>9 - 5 + 2</code></td><td><code>9 5 - 2 +</code></td><td>subtraia, depois some 2</td></tr><tr><td><code>9 - (5 + 2)</code></td><td><code>9 5 2 + -</code></td><td>some 5 e 2, depois subtraia</td></tr><tr><td><code>2 + 3 * 4</code></td><td><code>2 3 4 * +</code></td><td>multiplique, depois some</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>Para executar, basta uma <strong>pilha</strong> e duas regras:</p>
+<ol><li>Número: empilhe.</li><li>Operador: desempilhe dois, calcule, empilhe o resultado. O primeiro a sair é o operando da <strong>direita</strong>.</li></ol>
+</div>
+<div id="lab-pilha" class="my-4"></div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> Compiladores gostam de posfixa porque ela é o percurso da árvore em que cada nó vem <strong>depois</strong> dos filhos. "Calcule os operandos, depois opere" é a ordem em que a máquina precisa trabalhar. O <em>bytecode</em> de Java, Python e WebAssembly é, no fundo, posfixo.</div></div>
+</section>
+
+<section id="gramatica" data-toc="A entrada: a gramática" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-sitemap text-emerald-400 mr-2"></i>A entrada: dizer quais expressões são válidas</h2>
+<div class="ah-prose">
+<p>A estrutura da linguagem é descrita por uma <strong>gramática</strong>: regras que dizem de que cada coisa é feita. Leia <code>→</code> como "é formado por" e <code>|</code> como "ou".</p>
+</div>
+<pre class="ah-code my-4"><code>expr  → termo  { (+ | -) termo }        uma expressão é uma lista de termos
+termo → fator  { (* | /) fator }        um termo é uma lista de fatores
+fator → número | ( expr )               um fator é um número ou algo entre parênteses</code></pre>
+<div class="ah-prose">
+<p>As chaves significam "zero ou mais vezes". A precedência está <strong>embutida</strong> na gramática: como um termo é feito de fatores, toda multiplicação é resolvida dentro de um termo, antes de a soma enxergar o resultado.</p>
+<p>Veja por que <code>2 + 3 * 4</code> só pode ser lido de um jeito. Para somar, <code>expr</code> precisa de dois termos. O primeiro é <code>2</code>. O segundo é o maior termo que existe a partir do 3, ou seja, <code>3 * 4</code> inteiro. A soma nunca consegue pegar só o 3.</p>
+</div>
+</section>
+
+<section id="codigo" data-toc="O analisador em 30 linhas" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-code text-amber-400 mr-2"></i>O analisador: uma função por regra</h2>
+<div class="ah-prose">
+<p>Há um método direto para transformar essa gramática em código, o <strong>descendente recursivo</strong>. Cada regra vira uma função. Onde a regra cita outra regra, a função chama a outra função. Onde ela cita um símbolo, a função o consome.</p>
+</div>
+<pre class="ah-code my-4"><code>def traduz(texto):
+    toks = re.findall(r'\d+|[-+*/()]', texto) + ['fim']     # análise léxica
+    pos = 0
+    saida = []
+
+    def olha():  return toks[pos]                           # espia sem consumir
+    def come(t):
+        nonlocal pos
+        if toks[pos] != t: raise SyntaxError(f'esperava {t}, veio {toks[pos]}')
+        pos += 1
+
+    def expr():
+        termo()
+        while olha() in '+-':
+            op = olha(); come(op)
+            termo()
+            saida.append(op)          # depois dos dois operandos: posfixa
+
+    def termo():
+        fator()
+        while olha() in '*/':
+            op = olha(); come(op)
+            fator()
+            saida.append(op)
+
+    def fator():
+        if olha() == '(':
+            come('('); expr(); come(')')
+        elif olha().isdigit():
+            saida.append(olha()); come(olha())
+        else:
+            raise SyntaxError(f'esperava um número, veio {olha()}')
+
+    expr()
+    come('fim')                       # sobrou algo? então é erro
+    return saida</code></pre>
+<div class="ah-prose">
+<p>Três detalhes merecem atenção:</p>
+<ul><li><strong>O símbolo à frente</strong> (<em>lookahead</em>). <code>olha()</code> espia o próximo <em>token</em> e decide o caminho. Um símbolo basta para esta gramática.</li><li><strong>A ação semântica</strong>. A linha <code>saida.append(op)</code> é a tradução. Ela está <strong>depois</strong> da segunda chamada, e por isso a saída é posfixa. Movê-la para antes das duas chamadas produziria a notação prefixa.</li><li><strong>O <code>come('fim')</code></strong>. Sem ele, <code>2 + 3 )</code> seria aceito, e o resto da entrada seria ignorado em silêncio.</li></ul>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> É tentador escrever a regra como <code>expr → expr + termo</code> e a função como <code>def expr(): expr(); ...</code>. A função chamaria a si mesma sem consumir nada, para sempre. Isso se chama <strong>recursão à esquerda</strong>, e o tópico 5 mostra como eliminá-la. O <code>while</code> daqui já é a solução.</div></div>
+</section>
+
+<section id="animacao" data-toc="Animação: as chamadas acontecendo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-film text-violet-400 mr-2"></i>Animação: a pilha de chamadas é a árvore</h2>
+<div class="ah-prose">
+<p>Digite uma expressão e veja quais funções estão ativas a cada momento. A pilha de chamadas guarda onde cada regra parou. É por isso que o método funciona com parênteses aninhados sem nenhum código especial.</p>
+</div>
+<div id="lab-chamadas" class="my-4"></div>
+<div class="ah-prose">
+<p>Compare as duas formas de ver o mesmo processo: a <strong>árvore</strong> mostra toda a estrutura; a <strong>pilha de chamadas</strong> mostra só o caminho entre a raiz e o ponto em que a análise está.</p>
+</div>
+</section>
+
+<section id="faltando" data-toc="O que falta para ser um compilador" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-list-check text-rose-400 mr-2"></i>O que falta para virar um compilador</h2>
+<div class="ah-prose">
+<p>Este tradutor tem todas as ideias e nenhuma das dificuldades. O resto da disciplina existe para resolver o que falta aqui:</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Limitação</th><th>Onde é resolvida</th></tr></thead><tbody><tr><td>O léxico usa a biblioteca <code>re</code>; como ela funciona?</td><td>tópicos 3 e 4</td></tr><tr><td>A gramática foi escolhida com cuidado; e se for outra?</td><td>tópicos 5 a 10</td></tr><tr><td>O primeiro erro interrompe tudo</td><td>tópico 11</td></tr><tr><td>Não há variáveis, tipos nem escopo</td><td>tópicos 12 a 14</td></tr><tr><td>Não há <code>if</code>, <code>while</code> nem funções</td><td>tópicos 15 a 17</td></tr><tr><td>A saída é para uma pilha, e não para um processador real</td><td>tópicos 19 e 20</td></tr><tr><td><code>2 * 3</code> é calculado toda vez, mesmo sendo sempre 6</td><td>tópicos 21 a 23</td></tr></tbody></table></div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Converta <code>(8 - 3) * 2 + 6 / 3</code> para posfixa e execute na pilha.</summary><div><div class="ah-prose">
+<p>Posfixa: <code>8 3 - 2 * 6 3 / +</code>.</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Lido</th><th>Pilha depois</th></tr></thead><tbody><tr><td><code>8 3</code></td><td>8 3</td></tr><tr><td><code>-</code></td><td>5</td></tr><tr><td><code>2</code></td><td>5 2</td></tr><tr><td><code>*</code></td><td>10</td></tr><tr><td><code>6 3</code></td><td>10 6 3</td></tr><tr><td><code>/</code></td><td>10 2</td></tr><tr><td><code>+</code></td><td>12</td></tr></tbody></table></div></div></details>
+<details class="ah-exerc"><summary>2. No código, o que acontece se trocarmos o <code>while</code> de <code>expr</code> por <code>if</code>?</summary><div><div class="ah-prose">
+<p>Só uma operação por nível seria lida. <code>9 - 5</code> funcionaria; em <code>9 - 5 + 2</code>, a função voltaria depois do <code>5</code> e o <code>come('fim')</code> acusaria erro ao encontrar <code>+</code>.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Como acrescentar a potência <code>^</code>, que tem precedência maior e agrupa à <strong>direita</strong> (<code>2 ^ 3 ^ 2</code> é 2⁹)?</summary><div><div class="ah-prose">
+<p>Cria-se um nível entre <code>termo</code> e <code>fator</code>, com recursão à direita no lugar do laço:</p>
+</div>
+<pre class="ah-code my-4"><code>potencia → fator [ ^ potencia ]
+
+def potencia():
+    fator()
+    if olha() == '^':
+        come('^'); potencia(); saida.append('^')</code></pre>
+<div class="ah-prose">
+<p><code>termo</code> passa a chamar <code>potencia</code> em vez de <code>fator</code>. O laço agrupa à esquerda; a recursão agrupa à direita, porque a parte direita termina antes de o operador ser emitido.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Copie o código, rode-o e escreva a função <code>executa(saida)</code> que calcula o resultado com uma pilha. Teste com <code>9 - 5 - 2</code>: o resultado deve ser 2. Se deu 6, você inverteu os operandos.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Acrescente o menos unário (<code>-3 + 5</code>). Em que função ele entra? Cuidado para <code>2 * -3</code> também funcionar.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Troque as ações semânticas para que o tradutor devolva diretamente o <strong>valor</strong> da expressão. O que cada função passa a retornar?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Faça as funções devolverem uma árvore em vez de texto. Use tuplas: <code>('+', 2, ('*', 3, 4))</code>.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Capítulo 2, seções 2.1 a 2.5.</li>
+<li class="text-slate-300 leading-relaxed">NYSTROM, Robert. <em>Crafting Interpreters</em>. 2021. Capítulo 6: a mesma técnica em Java. <a class="ah-cita" href="https://craftinginterpreters.com/parsing-expressions.html" target="_blank" rel="noopener">Leitura livre</a>.</li>
+<li class="text-slate-300 leading-relaxed">CRENSHAW, Jack. <em>Let's Build a Compiler</em>. 1988-1995. Série clássica que constrói um compilador assim, passo a passo. <a class="ah-cita" href="https://compilers.iecc.com/crenshaw/" target="_blank" rel="noopener">Leitura livre</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Qual é a forma posfixa de 7 - (4 - 1)?</p>
+<button class="ah-quiz-opt">7 4 - 1 -</button>
+<button class="ah-quiz-opt">7 4 1 - -</button>
+<button class="ah-quiz-opt">- 7 - 4 1</button>
+<button class="ah-quiz-opt">7 4 1 + -</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O que está entre parênteses é calculado antes: 4 1 -. Depois vem a outra subtração, com o 7 já na pilha.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">No descendente recursivo, de onde vem a precedência da multiplicação sobre a soma?</p>
+<button class="ah-quiz-opt">De uma tabela de prioridades</button>
+<button class="ah-quiz-opt">Da ordem em que os tokens aparecem</button>
+<button class="ah-quiz-opt">Da estrutura da gramática: um termo termina suas multiplicações antes de voltar para expr</button>
+<button class="ah-quiz-opt">Do uso da pilha na execução</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">expr chama termo, e termo só retorna depois de consumir todos os * e / seguidos.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="0">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Por que a ação que escreve o operador fica depois da segunda chamada?</p>
+<button class="ah-quiz-opt">Para que o operador saia depois dos dois operandos</button>
+<button class="ah-quiz-opt">Para evitar recursão infinita</button>
+<button class="ah-quiz-opt">Porque o Python exige</button>
+<button class="ah-quiz-opt">Para economizar memória</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">A posição da ação semântica dentro da função define a ordem da saída. Antes das duas chamadas, sairia a notação prefixa.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+CC.roteiro('lab-pilha', { controles: [{ id: 'e', r: 'Expressão posfixa (separe por espaços)', texto: true, v: '9 5 - 2 +' }], quadros: function (v) {
+  var ts = v.e.trim().split(/\s+/).filter(Boolean); if (!ts.length) throw new Error('Digite algo como 9 5 - 2 +'); if (ts.length > 30) throw new Error('Use até 30 símbolos.');
+  var p = [], Q = [{ t: 'A pilha começa vazia. Leremos da esquerda para a direita.', v: [CC.fita(ts, 0), { rot: 'Pilha (topo à direita)', caixas: [['vazia', 'off']] }] }];
+  ts.forEach(function (t, i) {
+    var msg;
+    if (/^\d+(\.\d+)?$/.test(t)) { p.push(+t); msg = '<code>' + t + '</code> é número: empilha.'; }
+    else if (/^[-+*\/]$/.test(t)) {
+      if (p.length < 2) throw new Error('O operador “' + t + '” precisa de dois valores na pilha, e só há ' + p.length + '. A expressão posfixa está incompleta.');
+      var b = p.pop(), a = p.pop(); if (t === '/' && b === 0) throw new Error('Divisão por zero.');
+      var r = t === '+' ? a + b : t === '-' ? a - b : t === '*' ? a * b : a / b; p.push(+r.toFixed(4));
+      msg = '<code>' + t + '</code> é operador: sai ' + b + ' (direita), sai ' + a + ' (esquerda). Calcula ' + a + ' ' + t + ' ' + b + ' e empilha <strong>' + LAB.fmt(r, 4) + '</strong>.';
+    } else throw new Error('“' + LAB.esc(t) + '” não é número nem operador.');
+    Q.push({ t: msg, v: [CC.fita(ts, i), { rot: 'Pilha (topo à direita)', caixas: p.map(function (x, k) { return [LAB.fmt(x, 4), k === p.length - 1 ? 'ok' : '']; }) }] });
+  });
+  Q[Q.length - 1].t += p.length === 1 ? ' Sobrou um valor: é o resultado.' : ' Sobraram ' + p.length + ' valores: faltou operador.';
+  return Q;
+} });
+CC.roteiro('lab-chamadas', { controles: [{ id: 'e', r: 'Expressão', texto: true, v: '2 * (3 + 4)' }], quadros: function (v) {
+  if (/[^\d\s+\-*\/()]/.test(v.e)) throw new Error('Use só números, + - * / e parênteses.');
+  var ts = (v.e.match(/\d+|[-+*\/()]/g) || []).concat('fim'); if (ts.length > 22) throw new Error('Use uma expressão menor, com até 21 símbolos.');
+  var pos = 0, sai = [], pil = [], raiz = null, Q = [], erro = null;
+  var copia = function (n, at) { return { r: n.r, e: n === at ? 'on' : n.fim ? 'ok' : '', f: n.f.map(function (x) { return copia(x, at); }) }; };
+  var foto = function (t, x) { Q.push({ t: t, v: [CC.fita(ts, pos), { rot: 'Pilha de chamadas (a da direita está executando)', caixas: pil.map(function (n, i) { return [n.r + '()', i === pil.length - 1 ? 'on' : '']; }) }, raiz ? CC.arvore(copia(raiz, pil[pil.length - 1]), { dy: 48 }) : '', { rot: 'Saída posfixa', caixas: sai.length ? sai.map(function (s, i) { return [s, x && i === sai.length - 1 ? 'ok' : '']; }) : [['vazia', 'off']] }] }); };
+  var folha = function (t) { pil[pil.length - 1].f.push({ r: t, f: [], fim: 1 }); };
+  var entra = function (n, f) { var no = { r: n, f: [] }; if (pil.length) pil[pil.length - 1].f.push(no); else raiz = no; pil.push(no); foto('Chama <code>' + n + '()</code>. Próximo símbolo: <code>' + ts[pos] + '</code>.'); f(); if (erro) return; no.fim = 1; pil.pop(); };
+  var come = function (t) { if (erro) return; if (ts[pos] !== t) { erro = 'esperava <code>' + t + '</code>, veio <code>' + ts[pos] + '</code>'; foto('<strong>Erro de sintaxe:</strong> ' + erro + '.'); return; } if (t !== 'fim') folha(t); pos++; };
+  var lista = function (nome, filho, ops) { return function () { entra(nome, function () { filho(); while (!erro && ops.indexOf(ts[pos]) >= 0) { var o = ts[pos]; come(o); foto('O laço de <code>' + nome + '()</code> consome <code>' + o + '</code> e vai buscar o operando da direita.'); filho(); if (erro) return; sai.push(o); foto('Os dois operandos já saíram. Agora <code>' + nome + '()</code> escreve <code>' + o + '</code>.', 1); } }); }; };
+  var fator = function () { entra('fator', function () { var t = ts[pos]; if (t === '(') { come('('); foto('Abre parêntese: chama <code>expr()</code> de novo, do zero. A chamada anterior fica esperando na pilha.'); expr(); come(')'); if (!erro) foto('Fecha parêntese: o grupo inteiro vale como um fator.'); } else if (/^\d/.test(t)) { come(t); sai.push(t); foto('<code>' + t + '</code> é número: vai direto para a saída.', 1); } else { erro = 'x'; foto('<strong>Erro de sintaxe:</strong> <code>fator()</code> esperava número ou parêntese, veio <code>' + t + '</code>.'); } }); };
+  var termo = lista('termo', fator, ['*', '/']), expr = lista('expr', termo, ['+', '-']);
+  expr(); if (!erro) { if (ts[pos] !== 'fim') foto('<strong>Erro:</strong> a expressão terminou, mas sobrou <code>' + ts[pos] + '</code>. É o <code>come("fim")</code> que percebe.'); else foto('Fim da entrada e pilha vazia: traduzido. Saída: <code>' + sai.join(' ') + '</code>.'); }
+  return Q;
+} });
+})();
+</script>
+</body>
+</html>

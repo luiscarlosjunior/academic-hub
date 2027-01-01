@@ -38,7 +38,7 @@ Um erro comum é abrir a conversa com "eu usaria Kafka". As perguntas abaixo mud
 | E se a internet da recepção cair? | O check-in deve continuar | Fila local no aparelho |
 | Qual é o orçamento? | Pequeno, com poucos clientes no início | Poucos componentes fixos |
 
-Separe os **requisitos funcionais** (marcar, cancelar, confirmar) dos **atributos de qualidade** (isolamento, disponibilidade, custo). São os atributos que decidem a arquitetura (BASS; CLEMENTS; KAZMAN, 2021).
+Separe os **requisitos funcionais** (marcar, cancelar, confirmar) dos **atributos de qualidade** (isolamento, disponibilidade, custo). São os atributos que decidem a arquitetura (Bass; Clements; Kazman, 2021).
 
 ## 2. A conta de guardanapo {fa-calculator}
 

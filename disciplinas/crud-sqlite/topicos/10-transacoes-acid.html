@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗄️</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="sqlite/10-transacoes-acid">
@@ -197,6 +198,43 @@ print(&quot;com SAVEPOINT, saldo de Bruno:&quot;, con.execute(&quot;SELECT saldo
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-sky-400 mr-2"></i>Como o banco consegue desfazer</h2>
+<div class="ah-prose">
+<p>O "tudo ou nada" parece mágica até se olhar o diário. Antes de alterar uma página do arquivo, o SQLite copia a versão original para o <strong>rollback journal</strong> e espera o disco confirmar. Só então mexe no banco. Se a energia acabar no meio, a próxima abertura encontra o diário e restaura as páginas originais. O instante do COMMIT é aquele em que o diário é apagado: antes dele, nada valeu; depois, tudo valeu.</p>
+<p>No modo WAL a ideia se inverte: o banco fica intacto e as páginas <strong>novas</strong> vão para o log. O COMMIT é uma marca no fim do log.</p>
+<h3>Onde começa e termina a transação?</h3>
+<p>A transação deve conter tudo o que precisa ser verdade <strong>junto</strong>, e nada além disso. Erros comuns:</p>
+<ul><li><strong>Curta demais</strong>: gravar o pedido em uma transação e os itens em outra. Uma queda no meio deixa um pedido vazio.</li><li><strong>Longa demais</strong>: abrir a transação, chamar um serviço de pagamento e esperar a resposta. Ninguém mais escreve enquanto isso.</li></ul>
+<h3>DEFERRED ou IMMEDIATE</h3>
+<p><code>BEGIN</code> simples só pede a trava de escrita no primeiro comando que escreve. Duas conexões podem ler o mesmo saldo e depois tentar escrever: uma recebe <code>database is locked</code>. Se você já sabe que vai escrever, <code>BEGIN IMMEDIATE</code> pede a trava no início.</p>
+<h3>O que a transação não desfaz</h3>
+<p>E-mail enviado, arquivo criado e cobrança no cartão ficam de fora. Registre a <strong>intenção</strong> de enviar em uma tabela, na mesma transação, e deixe outro processo enviar depois. É o padrão <em>outbox</em>.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> A consistência do ACID depende das regras que você declarou. Sem <code>CHECK (saldo &gt;= 0)</code>, o banco confirma um saldo negativo com toda a segurança.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: a queda de energia no meio da transferência" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-sky-400 mr-2"></i>Laboratório: a queda de energia no meio da transferência</h2>
+<div class="ah-prose">
+<p>Acompanhe o diário e, antes do fim, preveja o saldo após o reinício. Depois pratique.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-sky-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Um sistema grava a venda, envia o e-mail de confirmação e dá COMMIT. O COMMIT falha. Qual é o estrago e como evitar?</summary><div><div class="ah-prose">
+<p>O cliente recebe a confirmação de uma venda que não existe. Grave na mesma transação uma linha em <code>email_a_enviar</code>. Um processo separado lê a tabela e envia, só depois do COMMIT.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Por que a Consistência é diferente das outras três letras do ACID?</summary><div><div class="ah-prose">
+<p>Atomicidade, isolamento e durabilidade são garantidos pelo banco. A consistência depende também de você: das restrições declaradas e de transações que levem um estado válido a outro.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="exercicios" data-toc="Exercícios" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-3"><i class="fa-solid fa-scale-balanced text-sky-400 mr-2"></i>Exercícios</h2>
   <div class="ah-prose">
@@ -230,5 +268,18 @@ print(&quot;com SAVEPOINT, saldo de Bruno:&quot;, con.execute(&quot;SELECT saldo
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){
+const q=(e,b,j,t,p)=>({t,v:[{fluxo:['BEGIN','débito','crédito','COMMIT'],em:e},{rot:'arquivo do banco',caixas:b},{rot:'diário (valores originais)',caixas:j.length?j:[['vazio','off']]}],p});
+const h=document.getElementById('lab-tema');h.innerHTML='<div id="lj"></div><div id="ls" class="mt-5"></div>';
+LAB.passos('lj',[q(-1,[['Ana 100',''],['Bruno 50','']],[],'Ana vai transferir 30 para Bruno.'),q(0,[['Ana 100',''],['Bruno 50','']],[],'A transação começa.'),q(1,[['Ana 100',''],['Bruno 50','']],[['Ana 100','warn']],'Antes de alterar, o valor original vai para o diário, no disco.'),q(1,[['Ana 70','on'],['Bruno 50','']],[['Ana 100','warn']],'Agora o banco é alterado. Neste instante, a soma está errada: 120.',{q:'A energia acaba agora. O que se encontra ao religar?',ops:['Ana 70 e Bruno 50','Ana 100 e Bruno 50','O arquivo fica corrompido'],c:1,e:'O diário existe, então a transação não terminou: o original é restaurado.'}),q(0,[['Ana 100','ok'],['Bruno 50','ok']],[],'Ao abrir, o SQLite achou o diário e desfez a alteração. Nenhum dinheiro sumiu.'),q(2,[['Ana 70','on'],['Bruno 80','on']],[['Ana 100','warn'],['Bruno 50','warn']],'Segunda tentativa: débito e crédito, com os dois originais no diário.'),q(3,[['Ana 70','ok'],['Bruno 80','ok']],[],'COMMIT: o diário é apagado. A partir daqui, a transferência vale, mesmo que a energia acabe.')]);
+LAB.sql('ls',{seed:"CREATE TABLE conta (id INTEGER PRIMARY KEY, dono TEXT, saldo INTEGER NOT NULL CHECK (saldo >= 0));INSERT INTO conta VALUES (1,'Ana',100),(2,'Bruno',50);",inicial:'BEGIN;\nUPDATE conta SET saldo = saldo - 30 WHERE id = 1;\nSELECT * FROM conta;\nROLLBACK;\nSELECT * FROM conta;',missoes:[
+{e:'Transfira 30 de Ana para Bruno em uma transação confirmada.',dica:'BEGIN, dois UPDATEs e COMMIT.',sol:'BEGIN;\nUPDATE conta SET saldo = saldo - 30 WHERE id = 1;\nUPDATE conta SET saldo = saldo + 30 WHERE id = 2;\nCOMMIT;',confere:'SELECT dono, saldo FROM conta ORDER BY id;'},
+{e:'Tente transferir 500 de Ana e veja a regra que impede.',dica:'O CHECK recusa o débito.',sol:'BEGIN;\nUPDATE conta SET saldo = saldo - 500 WHERE id = 1;',erro:'CHECK'},
+{e:'Some 10 a Ana, crie um SAVEPOINT, some 10 a Bruno, desfaça só a segunda parte e confirme.',dica:'SAVEPOINT p; ... ROLLBACK TO p; COMMIT;',sol:'BEGIN;\nUPDATE conta SET saldo = saldo + 10 WHERE id = 1;\nSAVEPOINT p;\nUPDATE conta SET saldo = saldo + 10 WHERE id = 2;\nROLLBACK TO p;\nCOMMIT;',confere:'SELECT dono, saldo FROM conta ORDER BY id;'}]})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

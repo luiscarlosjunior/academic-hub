@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗄️</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="sqlite/02-primeiros-passos-sqlite">
@@ -164,6 +165,43 @@ con.close()
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-sky-400 mr-2"></i>O que acontece quando você abre um banco</h2>
+<div class="ah-prose">
+<p><code>sqlite3.connect("biblioteca.db")</code> não liga para servidor nenhum: abre um arquivo, como <code>open()</code>. A diferença está no que há dentro. O arquivo é dividido em <strong>páginas</strong> de tamanho fixo, em geral de 4 KB, e cada tabela é uma árvore B formada por essas páginas. Para ler uma linha, o SQLite carrega só as páginas do caminho até ela. É por isso que um banco de 2 GB abre na hora.</p>
+<h3>Cliente-servidor ou embutido?</h3>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th></th><th>SQLite</th><th>PostgreSQL ou MySQL</th></tr></thead><tbody><tr><td>Onde roda</td><td>dentro do seu programa</td><td>em um processo próprio</td></tr><tr><td>Acesso</td><td>arquivo no disco</td><td>rede, com usuário e senha</td></tr><tr><td>Escritores simultâneos</td><td>um por vez</td><td>muitos</td></tr><tr><td>Instalação</td><td>nenhuma</td><td>servidor para manter</td></tr></tbody></table></div>
+<div class="ah-prose">
+<h3>Estado da conexão e estado do arquivo</h3>
+<p>Tabelas e dados ficam no arquivo. Já <code>PRAGMA foreign_keys</code> e a transação aberta pertencem à <strong>conexão</strong>: some a conexão, some o ajuste. Essa distinção explica o defeito "funciona no terminal e falha no programa": são duas conexões, com configurações diferentes.</p>
+<h3>Um roteiro para conhecer um banco desconhecido</h3>
+<p>1. Liste as tabelas em <code>sqlite_master</code>. 2. Veja colunas e tipos com <code>PRAGMA table_info(tabela)</code>. 3. Veja as ligações com <code>PRAGMA foreign_key_list(tabela)</code>. 4. Conte as linhas e leia uma amostra com <code>LIMIT 5</code>.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Um caminho errado não gera erro. O SQLite cria um banco vazio com aquele nome, e o primeiro sintoma é "no such table". Ao ver essa mensagem, confira em que pasta o programa está rodando.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: explore um banco que você nunca viu" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-sky-400 mr-2"></i>Laboratório: explore um banco que você nunca viu</h2>
+<div class="ah-prose">
+<p>Siga o roteiro acima. As consultas funcionam igual no terminal, no Python e aqui.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-sky-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Você executou um INSERT no Python, viu a linha com SELECT, fechou o programa e a linha sumiu. Por quê?</summary><div><div class="ah-prose">
+<p>Faltou o <code>commit()</code>. A linha existia apenas na transação daquela conexão. Ao fechar sem confirmar, a transação foi desfeita.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Por que não colocar o arquivo do SQLite em uma pasta de rede usada por dez computadores?</summary><div><div class="ah-prose">
+<p>O SQLite depende das travas do sistema de arquivos para garantir um escritor por vez. Em sistemas de arquivos de rede, essas travas costumam falhar, e o banco pode se corromper. Para vários computadores, use um banco cliente-servidor.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="exercicios" data-toc="Exercícios" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-3"><i class="fa-solid fa-terminal text-sky-400 mr-2"></i>Exercícios</h2>
   <div class="ah-prose">
@@ -197,5 +235,14 @@ con.close()
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){LAB.sql('lab-tema',{inicial:"SELECT name, type FROM sqlite_master;",missoes:[
+{e:'Liste o nome das tabelas criadas pelo usuário, em ordem alfabética.',dica:"Em sqlite_master, filtre type = 'table'.",sol:"SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name;"},
+{e:'Mostre o nome e o tipo das colunas da tabela livro.',dica:"Há uma versão em forma de função: pragma_table_info('livro').",sol:"SELECT name, type FROM pragma_table_info('livro');"},
+{e:'Descubra para quais tabelas a tabela emprestimo aponta. Mostre a coluna de origem ("from") e a tabela de destino ("table"), em ordem alfabética do destino.',dica:"Use pragma_foreign_key_list('emprestimo'). Como from e table são palavras reservadas, escreva-as entre aspas duplas.",sol:"SELECT \"from\", \"table\" FROM pragma_foreign_key_list('emprestimo') ORDER BY \"table\";"}]})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Geração de código de máquina · Compiladores · AcademicHub</title>
+<meta name="description" content="Geração de código: seleção de instruções, blocos básicos e grafo de fluxo, descritores de registrador e de endereço, função getReg, números de Ershov e otimização de janela.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/19-geracao-de-codigo">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-microchip text-fuchsia-400 mr-2"></i>Três decisões por instrução</h2>
+<div class="ah-prose">
+<p>Falta o último passo: trocar <code>t2 = preco + t1</code> por instruções que o processador entende. São três decisões:</p>
+<ol><li><strong>Seleção de instruções</strong>: qual instrução usar? Muitas vezes há várias possíveis.</li><li><strong>Alocação de registradores</strong>: onde guardar cada valor?</li><li><strong>Ordem</strong>: em que sequência executar?</li></ol>
+<p>As três se influenciam, e resolvê-las juntas de forma ótima é intratável. Os compiladores as separam e aceitam um resultado bom. Este tópico trata da primeira e de uma versão <strong>local</strong> da segunda. O tópico 20 cuida da versão global.</p>
+</div>
+</section>
+
+<section id="maquina" data-toc="A máquina-alvo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-server text-sky-400 mr-2"></i>A nossa máquina</h2>
+<div class="ah-prose">
+<p>Como no livro, usamos uma máquina simples, do tipo <em>load/store</em>: contas só entre registradores; a memória só é tocada por duas instruções.</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Instrução</th><th>Efeito</th></tr></thead><tbody><tr><td><code>LD R1, x</code></td><td>carrega x da memória em R1</td></tr><tr><td><code>LD R1, #5</code></td><td>carrega a constante 5</td></tr><tr><td><code>ST x, R1</code></td><td>grava R1 em x</td></tr><tr><td><code>ADD R1, R2, R3</code></td><td>R1 = R2 + R3; também SUB, MUL, DIV</td></tr><tr><td><code>BR L</code></td><td>salta para L</td></tr><tr><td><code>BLT R1, R2, L</code></td><td>salta se R1 &lt; R2; também BGT, BEQ...</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>Um acesso à memória pode custar <strong>centenas</strong> de vezes mais que uma soma. Por isso a regra de ouro: <strong>evite LD e ST</strong>.</p>
+<p>Uma tradução ingênua carrega tudo, calcula e grava, instrução por instrução. Para <code>a = b + c; d = a + e</code>, ela gera <code>ST a, R0</code> seguido de <code>LD R0, a</code>. O valor <strong>já estava</strong> em R0. O gerador precisa lembrar o que fez.</p>
+</div>
+</section>
+
+<section id="blocos" data-toc="Blocos básicos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-cubes text-emerald-400 mr-2"></i>Primeiro, divida em blocos</h2>
+<div class="ah-prose">
+<p>Lembrar é fácil enquanto o código segue em linha reta. Se alguém pode chegar por um salto, não se sabe mais o que há nos registradores. Por isso o código é dividido em <strong>blocos básicos</strong>: trechos em que se entra só pelo começo e se sai só pelo fim.</p>
+<p>Uma instrução inicia um bloco (é uma <strong>líder</strong>) se:</p>
+<ol><li>é a primeira do programa;</li><li>é o <strong>destino</strong> de um salto;</li><li>vem logo <strong>depois</strong> de um salto.</li></ol>
+<p>O bloco vai de uma líder até a próxima. Ligando cada bloco aos que podem vir depois, obtém-se o <strong>grafo de fluxo</strong>, a estrutura central de toda a otimização.</p>
+</div>
+<div id="lab-blocos" class="my-4"></div>
+</section>
+
+<section id="getreg" data-toc="A memória do gerador" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-memory text-amber-400 mr-2"></i>Dois cadernos e uma função</h2>
+<div class="ah-prose">
+<p>Dentro de um bloco, o gerador mantém dois "cadernos":</p>
+<ul><li><strong>Descritor de registrador</strong>: que variáveis cada registrador contém agora.</li><li><strong>Descritor de endereço</strong>: onde está o valor atual de cada variável. Pode ser em mais de um lugar.</li></ul>
+<p>Para gerar <code>x = y op z</code>, chama-se <strong>getReg</strong>, que escolhe os registradores:</p>
+<ol><li>Se <em>y</em> já está em um registrador, use-o. Nenhum LD.</li><li>Senão, se há registrador vazio, use-o e carregue <em>y</em>.</li><li>Senão, alguém precisa sair. Prefira um registrador cujo conteúdo <strong>também está na memória</strong>, ou que <strong>não será mais usado</strong>. Se não houver, grave o conteúdo antes (ST). Isso é o <strong>derramamento</strong>.</li></ol>
+<p>Ao fim do bloco, grave as variáveis que ainda serão usadas fora dele e cujo valor só existe em registrador.</p>
+</div>
+<div id="lab-getreg" class="my-4"></div>
+<div class="ah-prose">
+<p>Compare 3 registradores com 2. O programa é o mesmo; o que muda é a quantidade de idas à memória.</p>
+</div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> É uma bancada pequena de cozinha. Você deixa à mão o que vai usar logo. Quando precisa de espaço, guarda o que já acabou ou o que é fácil buscar de novo.</div></div>
+</section>
+
+<section id="ershov" data-toc="Quantos registradores bastam?" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-tree text-violet-400 mr-2"></i>Expressões: quantos registradores são necessários?</h2>
+<div class="ah-prose">
+<p>Para uma expressão em árvore, há uma resposta exata: o <strong>número de Ershov</strong>.</p>
+<ul><li>Folha: 1.</li><li>Nó com filhos de números <strong>diferentes</strong>: o <strong>maior</strong> dos dois.</li><li>Nó com filhos de números <strong>iguais</strong>, <em>n</em>: <strong>n + 1</strong>.</li></ul>
+<p>O raciocínio: calcule primeiro o lado mais <strong>exigente</strong>. Ele usa <em>n</em> registradores e, ao terminar, ocupa só 1. Se o outro lado precisa de menos que <em>n</em>, cabe no que sobrou. Se precisa também de <em>n</em>, falta um: n + 1.</p>
+</div>
+<div id="lab-ershov" class="my-4"></div>
+<div class="ah-prose">
+<p>O número também dá a <strong>ordem</strong>: comece pelo filho de maior número. Com essa ordem, e registradores suficientes, o código é o menor possível para a árvore, sem nenhum derramamento.</p>
+</div>
+</section>
+
+<section id="selecao" data-toc="Seleção de instruções" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-puzzle-piece text-rose-400 mr-2"></i>Cobrir a árvore com ladrilhos</h2>
+<div class="ah-prose">
+<p>Processadores reais têm instruções compostas. Em ARM, <code>LDR X0, [X1, X2, LSL #3]</code> carrega <code>X1 + X2 × 8</code> de uma só vez: é um <code>a[i]</code> inteiro. Como escolher?</p>
+<p>Represente a expressão como árvore e cada instrução como um <strong>ladrilho</strong> que cobre um pedaço. Gerar código é <strong>cobrir a árvore inteira</strong> sem sobreposição, com o menor custo.</p>
+<ul><li><strong>Guloso</strong> (<em>maximal munch</em>): da raiz para baixo, use sempre o maior ladrilho que encaixa.</li><li><strong>Ótimo</strong>: programação dinâmica. O melhor custo de um nó é o mínimo, entre os ladrilhos possíveis, do custo do ladrilho somado ao melhor custo do que fica descoberto.</li></ul>
+<p>O LLVM e o GCC descrevem cada processador em uma tabela de padrões e geram o seletor automaticamente.</p>
+</div>
+</section>
+
+<section id="janela" data-toc="Otimização de janela" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-window-maximize text-teal-400 mr-2"></i>O último polimento</h2>
+<div class="ah-prose">
+<p>A <strong>otimização de janela</strong> (<em>peephole</em>) desliza uma janela de poucas instruções sobre o código pronto e troca padrões:</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Antes</th><th>Depois</th><th>Nome</th></tr></thead><tbody><tr><td><code>ST x, R0</code> e <code>LD R0, x</code></td><td><code>ST x, R0</code></td><td>carga redundante</td></tr><tr><td><code>BR L1</code> e, logo depois, <code>L1:</code></td><td>nada</td><td>salto para a próxima</td></tr><tr><td><code>BR L1</code> ... <code>L1: BR L2</code></td><td><code>BR L2</code></td><td>salto em cadeia</td></tr><tr><td><code>MUL R0, R0, #8</code></td><td>deslocar 3 bits</td><td>redução de força</td></tr><tr><td><code>ADD R0, R0, #0</code></td><td>nada</td><td>identidade</td></tr></tbody></table></div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> A carga redundante só pode ser retirada se as duas instruções estão no <strong>mesmo bloco</strong>. Se a segunda é destino de um salto, pode-se chegar a ela com outro valor em R0.</div></div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Encontre as líderes e os blocos:  ~~~ 1  i = 1 2  s = 0 3  L1: if i &gt; 10 goto L2 4  s = s + i 5  i = i + 1 6  goto L1 7  L2: print s ~~~</summary><div><div class="ah-prose">
+<p>Líderes: <strong>1</strong> (primeira), <strong>3</strong> (destino de L1), <strong>4</strong> (depois do salto condicional), <strong>7</strong> (destino de L2 e depois de um salto). Blocos: B1 = {1, 2}, B2 = {3}, B3 = {4, 5, 6}, B4 = {7}. Arcos: B1→B2, B2→B3, B2→B4, B3→B2.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Calcule o número de Ershov de <code>(a + b) * (c + d)</code> e de <code>a + b + c + d</code>.</summary><div><div class="ah-prose">
+<p><code>(a + b)</code> vale 2 (filhos 1 e 1); <code>(c + d)</code> vale 2. Iguais: a multiplicação vale <strong>3</strong>.</p>
+<p><code>a + b + c + d</code> é <code>((a + b) + c) + d</code>: 2; depois máx(2, 1) = 2; depois 2. Bastam <strong>2</strong>, não importa quantas parcelas haja.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Gere código para <code>t = a - b; u = a - c; v = t + u</code> com 3 registradores, usando getReg.</summary><div><pre class="ah-code my-4"><code>LD  R0, a
+LD  R1, b
+SUB R0, R0, R1      t em R0; mas perdemos a cópia de a
+LD  R2, a
+LD  R1, c           b não é mais usado neste trecho
+SUB R2, R2, R1      u em R2
+ADD R0, R0, R2      v em R0</code></pre>
+<div class="ah-prose">
+<p>Uma escolha melhor colocaria t em R1: <code>SUB R1, R0, R1</code>. O valor de <em>a</em> continuaria em R0, e o segundo <code>LD a</code> sumiria. O getReg do livro usa o próximo uso das variáveis para decidir isso. Observe o que o do laboratório faz.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório de getReg, acrescente uma terceira variável muito usada e reduza os registradores para 2. Quantos ST aparecem?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Desenhe a árvore de <code>a[i] = b + 1</code> e cubra-a com ladrilhos de x86 (<code>ADD</code>, <code>MOV [base + i*8]</code>).</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Escreva em Python um otimizador de janela para os três primeiros padrões da tabela. Rode-o até não haver mudança.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No <em>Compiler Explorer</em>, compile <code>return x * 8;</code>, <code>x * 10;</code> e <code>x / 2;</code> com <code>-O2</code>. Explique as instruções escolhidas.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Seções 8.1 a 8.4, 8.6, 8.7, 8.9 e 8.10.</li>
+<li class="text-slate-300 leading-relaxed">COOPER, Keith D.; TORCZON, Linda. <em>Engineering a Compiler</em>. 3. ed. Morgan Kaufmann, 2022. Capítulo 11.</li>
+<li class="text-slate-300 leading-relaxed">SETHI, Ravi; ULLMAN, Jeffrey D. The Generation of Optimal Code for Arithmetic Expressions. <em>Journal of the ACM</em>, v. 17, n. 4, p. 715-728, 1970. <a class="ah-cita" href="https://doi.org/10.1145/321607.321620" target="_blank" rel="noopener">doi.org/10.1145/321607.321620</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="3">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Qual destas instruções não é obrigatoriamente líder?</p>
+<button class="ah-quiz-opt">A primeira do programa</button>
+<button class="ah-quiz-opt">O destino de um goto</button>
+<button class="ah-quiz-opt">A que vem depois de um salto</button>
+<button class="ah-quiz-opt">A que usa o resultado da anterior</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Dependência de dados não cria blocos. Só entradas e saídas de controle criam.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="0">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Um nó tem filhos com números de Ershov 3 e 2. Qual é o número dele?</p>
+<button class="ah-quiz-opt">3</button>
+<button class="ah-quiz-opt">4</button>
+<button class="ah-quiz-opt">5</button>
+<button class="ah-quiz-opt">2</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Calcula-se primeiro o lado 3. Ele termina ocupando 1 registrador e deixa 2 livres, suficientes para o outro.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">O getReg precisa liberar um registrador. Qual é a melhor vítima?</p>
+<button class="ah-quiz-opt">O que foi carregado primeiro</button>
+<button class="ah-quiz-opt">O que contém a variável mais usada</button>
+<button class="ah-quiz-opt">O que contém um valor que também está na memória ou que não será mais usado</button>
+<button class="ah-quiz-opt">O de maior número</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Nesses casos não é preciso gravar nada antes de reaproveitar o registrador.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+CC.sim('lab-blocos', { controles: [{ id: 's', r: 'Código de três endereços', area: 11, v: 'i = 1\ns = 0\nL1: if i > 10 goto L2\nt1 = i * i\ns = s + t1\ni = i + 1\ngoto L1\nL2: print s' }], saida: function (v) {
+  var c = CC.tac(v.s), B = CC.blocos(c), porq = c.map(function (x, i) { return !B.lideres[i] ? '' : i === 0 ? 'é a primeira' : x.o === 'rot' ? 'é destino de salto' : 'vem depois de um salto'; }), blo = -1;
+  return [CC.lado({ tab: { c: ['nº', 'instrução', 'líder?', 'bloco'], l: c.map(function (x, i) { if (B.lideres[i]) blo++; return [i + 1, CC.txtI(x), porq[i], 'B' + (blo + 1)]; }), on: c.map(function (x, i) { return B.lideres[i] ? i : -1; }).filter(function (i) { return i >= 0; }) } }, CC.fluxo(B)), LAB.cartoes([['instruções', c.filter(function (x) { return x.o !== 'rot'; }).length], ['blocos', B.length], ['arcos', B.reduce(function (s, b) { return s + b.suc.length; }, 0)]])];
+} });
+CC.roteiro('lab-getreg', { controles: [{ id: 's', r: 'Bloco básico (só atribuições)', area: 6, v: 't = a - b\nu = a - c\nv = t + u\na = d\nd = v + u' }, { id: 'k', r: 'Registradores', min: 2, max: 5, passo: 1, v: 3 }, { id: 'f', r: 'Vivas no fim do bloco', texto: true, v: 'a b c d' }], quadros: function (v) {
+  var ins = CC.tac(v.s), fim = v.f.split(/[\s,]+/).filter(Boolean); if (ins.some(function (x) { return !x.d; })) throw new Error('Um bloco para este laboratório só tem atribuições.'); if (ins.length > 14) throw new Error('Use até 14 instruções.');
+  var G = CC.gerador(ins, +v.k, fim), acc = [], cod = ins.map(CC.txtI), nomes = Object.keys(G.passos[0].A), Q = [], mem = 0;
+  var vis = function (i, R, A, novos) { return [CC.lado({ rot: 'Bloco', cod: cod, em: i }, { rot: 'Código gerado', cod: acc.length ? acc.map(CC.txtM) : ['(vazio)'], em: acc.length - 1 }), { rot: 'Descritor de registrador', caixas: R.map(function (r, k) { return ['R' + k + ': ' + (r.join(', ') || '–'), r.length ? 'info' : 'off']; }) }, { rot: 'Descritor de endereço: onde está o valor atual', tab: { c: nomes, l: [nomes.map(function (n) { return (A[n] || []).join(', ') || '–'; })] } }]; };
+  Q.push({ t: 'No início do bloco, todas as variáveis estão só na memória e os registradores estão vazios.', v: vis(-1, Array.from({ length: +v.k }, function () { return []; }), Object.fromEntries(nomes.map(function (n) { return [n, ins.some(function (x) { return x.a === n || x.b === n; }) && G.passos[0].A[n].length ? [n] : []]; }))) });
+  G.passos.forEach(function (p, i) { acc = acc.concat(p.novos); var ld = p.novos.filter(function (x) { return x[0] === 'LD' && x[2][0] !== '#'; }).length, st = p.novos.filter(function (x) { return x[0] === 'ST'; }).length; mem += ld + st;
+    Q.push({ t: p.x ? '<code>' + LAB.esc(CC.txtI(p.x)) + '</code>: ' + (p.novos.length ? p.novos.length + ' instrução(ões)' + (ld ? ', ' + ld + ' carga(s)' : ', <strong>nenhuma carga</strong>, pois os valores já estavam em registradores') + (st ? ' e ' + st + ' gravação(ões): <strong>faltou registrador</strong>' : '') + '.' : '<strong>nenhuma instrução.</strong> A cópia só muda os cadernos: o mesmo registrador passa a ter dois nomes.') : 'Fim do bloco: grava as variáveis vivas que só estavam em registradores.', v: vis(p.x ? i : -1, p.R, p.A) }); });
+  Q.push({ t: '<strong>Total: ' + acc.length + ' instruções, ' + mem + ' acessos à memória.</strong> A tradução ingênua usaria ' + ins.reduce(function (s, x) { return s + (typeof x.a === 'string') + (typeof x.b === 'string') + 1; }, 0) + ' acessos.', v: [{ rot: 'Código final', cod: acc.map(CC.txtM) }] });
+  return Q;
+} });
+CC.sim('lab-ershov', { controles: [{ id: 'e', r: 'Expressão', texto: true, v: '(a - b) + e * (c + d)' }], saida: function (v) {
+  var t = CC.ershov(CC.expr(v.e)), C = [], k = 0, max = 0, liv = [];
+  var vis = function (n) { return { r: n.r, s: String(n.n), e: n.f.length ? '' : 'info', f: n.f.map(vis) }; };
+  var pega = function () { var r = liv.length ? liv.sort(function (a, b) { return a - b; }).shift() : k++; max = Math.max(max, k); return r; };
+  var g = function (n) { if (!n.f.length) { var r = pega(); C.push('LD   R' + r + ', ' + (/^\d/.test(n.r) ? '#' : '') + n.r); return r; } if (n.f.length === 1) { var u = g(n.f[0]); C.push('NEG  R' + u + ', R' + u); return u; } var inv = n.f[1].n > n.f[0].n, p = g(n.f[inv ? 1 : 0]), q = g(n.f[inv ? 0 : 1]), a = inv ? q : p, b = inv ? p : q; C.push(({ '+': 'ADD', '-': 'SUB', '*': 'MUL', '/': 'DIV', '%': 'MOD' }[n.r] || 'OP ' + n.r) + '  R' + a + ', R' + a + ', R' + b); liv.push(b); return a; };
+  g(t); return [CC.lado(CC.arvore(vis(t), { dy: 56 }), { rot: 'Código: sempre o lado mais exigente primeiro', cod: C }), LAB.cartoes([['número de Ershov', t.n, 'ok'], ['registradores usados', max, max === t.n ? 'ok' : 'warn'], ['instruções', C.length]])];
+} });
+})();
+</script>
+</body>
+</html>

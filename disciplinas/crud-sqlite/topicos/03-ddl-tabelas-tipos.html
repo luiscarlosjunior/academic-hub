@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗄️</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="sqlite/03-ddl-tabelas-tipos">
@@ -168,6 +169,44 @@ print(&quot;tabelas após DROP:&quot;, con.execute(&quot;SELECT count(*) FROM sq
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-sky-400 mr-2"></i>Escolher tipos é escolher operações</h2>
+<div class="ah-prose">
+<p>O tipo decide o que se pode fazer com o valor: somar, ordenar, comparar. Pergunte "que conta farei com isto?". CEP, telefone e CPF têm dígitos, mas ninguém os soma, e o zero à esquerda importa: são <code>TEXT</code>.</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Dado</th><th>Guarde como</th><th>Motivo</th></tr></thead><tbody><tr><td>Dinheiro</td><td><code>INTEGER</code>, em centavos</td><td>soma exata</td></tr><tr><td>Data e hora</td><td><code>TEXT</code> no formato <code>AAAA-MM-DD HH:MM:SS</code></td><td>a ordem alfabética é a cronológica</td></tr><tr><td>Sim ou não</td><td><code>INTEGER</code> com <code>CHECK (x IN (0, 1))</code></td><td>não há tipo booleano próprio</td></tr><tr><td>Estado do pedido</td><td><code>TEXT</code> com <code>CHECK</code>, ou tabela de estados</td><td>impede valores inventados</td></tr></tbody></table></div>
+<div class="ah-prose">
+<h3>Por que 0,1 + 0,2 não dá 0,3</h3>
+<p><code>REAL</code> guarda frações em base 2. Um décimo, em base 2, é dízima, como um terço em base 10. O erro é minúsculo, mas se acumula, e uma comparação com <code>=</code> falha.</p>
+<h3>Tipagem flexível e STRICT</h3>
+<p>No SQLite, o tipo da coluna é uma preferência. O texto <code>'abc'</code> entra em uma coluna <code>INTEGER</code> sem reclamação. Desde a versão 3.37, <code>CREATE TABLE ... STRICT</code> liga a verificação: o valor precisa ser do tipo declarado ou poder ser convertido sem perda.</p>
+<h3>Mudar uma tabela em uso</h3>
+<p><code>ADD COLUMN</code> é rápido, pois não reescreve as linhas antigas. Para mudanças que o <code>ALTER TABLE</code> não faz, como acrescentar um <code>CHECK</code>, cria-se a tabela nova, copiam-se os dados, apaga-se a antiga e renomeia-se, tudo em uma transação.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> <code>VARCHAR(10)</code> não limita nada no SQLite: ele aceita 500 caracteres. O limite precisa ser um <code>CHECK (length(nome) &lt;= 10)</code>.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: descubra como cada valor foi guardado" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-sky-400 mr-2"></i>Laboratório: descubra como cada valor foi guardado</h2>
+<div class="ah-prose">
+<p>A função <code>typeof</code> revela o tipo real de cada valor. Teste as suas hipóteses.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-sky-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Uma coluna guarda datas como <code>03/10/2026</code>. O que dá errado em <code>ORDER BY data</code>?</summary><div><div class="ah-prose">
+<p>A comparação é de texto, da esquerda para a direita: <code>03/10/2026</code> vem antes de <code>04/01/2020</code>. Ordena-se pelo dia, e não pela data. Com <code>2026-10-03</code>, a ordem do texto coincide com a cronológica.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Como guardar R$ 19,90 e exibir o valor com desconto de 15%?</summary><div><div class="ah-prose">
+<p>Guarde 1990. O desconto é <code>1990 * 15 / 100 = 298</code> centavos com divisão inteira (o exato seria 298,5). Decida a regra de arredondamento e aplique-a uma vez só. O preço final é 1692 centavos: R$ 16,92.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="exercicios" data-toc="Exercícios" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-3"><i class="fa-solid fa-table-columns text-sky-400 mr-2"></i>Exercícios</h2>
   <div class="ah-prose">
@@ -201,5 +240,14 @@ print(&quot;tabelas após DROP:&quot;, con.execute(&quot;SELECT count(*) FROM sq
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){LAB.sql('lab-tema',{inicial:"CREATE TABLE teste (n INTEGER, t TEXT);\nINSERT INTO teste VALUES ('42', 42), ('abc', 3.5), (7.0, NULL);\nSELECT n, typeof(n), t, typeof(t) FROM teste;",missoes:[
+{e:'Mostre, em uma linha, o resultado de 0.1 + 0.2 = 0.3 e o de 10 + 20 = 30.',dica:'SELECT aceita expressões sem FROM.',sol:'SELECT 0.1 + 0.2 = 0.3, 10 + 20 = 30;',ok:'Zero é falso e um é verdadeiro. Por isso se guardam centavos em INTEGER.'},
+{e:"Crie a tabela <code>p (qtd INTEGER) STRICT</code> e tente inserir o texto 'muitos'.",dica:'A palavra STRICT vem depois do parêntese final.',sol:"CREATE TABLE p (qtd INTEGER) STRICT;\nINSERT INTO p VALUES ('muitos');",erro:'cannot store TEXT'},
+{e:'Acrescente à tabela livro a coluna <code>editora</code>, de texto, com valor padrão <code>desconhecida</code>.',dica:"ALTER TABLE ... ADD COLUMN ... DEFAULT '...'",sol:"ALTER TABLE livro ADD COLUMN editora TEXT DEFAULT 'desconhecida';",confere:'SELECT id, editora FROM livro ORDER BY id;'}]})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>

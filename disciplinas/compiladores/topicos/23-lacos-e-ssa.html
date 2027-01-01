@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Laços, dominadores e SSA · Compiladores · AcademicHub</title>
+<meta name="description" content="Dominadores, arestas de retorno e laços naturais; movimento de código invariante, variáveis de indução e desenrolamento; forma de atribuição única estática (SSA) e funções phi.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/23-lacos-e-ssa">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-infinity text-fuchsia-400 mr-2"></i>É nos laços que o tempo passa</h2>
+<div class="ah-prose">
+<p>Uma regra prática diz que um programa passa cerca de 90% do tempo em 10% do código. Esses 10% são, quase sempre, laços internos. Retirar <strong>uma</strong> instrução de um laço de um milhão de voltas poupa um milhão de instruções.</p>
+<p>Há um problema. No código de três endereços, não existe <code>while</code>: só há <code>goto</code>. Primeiro, é preciso <strong>achar</strong> os laços.</p>
+</div>
+</section>
+
+<section id="dominadores" data-toc="Dominadores" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-chess-king text-sky-400 mr-2"></i>Dominadores: por onde é obrigatório passar</h2>
+<div class="ah-prose">
+<p>Um bloco D <strong>domina</strong> B se <strong>todo</strong> caminho da entrada até B passa por D. Todo bloco domina a si mesmo, e a entrada domina todos.</p>
+</div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> Em um aeroporto, o controle de segurança domina o portão de embarque: não importa a loja que você visitou, teve de passar por ali. O café não domina o portão.</div></div>
+<div class="ah-prose">
+<p>Calcula-se com uma análise de fluxo de dados (tópico 22), para a frente e com <strong>interseção</strong>:</p>
+</div>
+<pre class="ah-code my-4"><code>Dom[entrada] = {entrada}
+Dom[B] = {B} ∪ interseção dos Dom[P], para cada predecessor P</code></pre>
+<div class="ah-prose">
+<p>O dominador mais próximo de B, diferente dele, é o <strong>dominador imediato</strong>. Ligando cada bloco ao seu, forma-se a <strong>árvore de dominadores</strong>.</p>
+</div>
+</section>
+
+<section id="lacos" data-toc="Laços naturais" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-rotate text-emerald-400 mr-2"></i>O que é um laço, no grafo</h2>
+<div class="ah-prose">
+<p>Uma <strong>aresta de retorno</strong> é uma aresta <code>n → c</code> em que <code>c</code> <strong>domina</strong> <code>n</code>: um salto de volta a um ponto por onde era obrigatório ter passado.</p>
+<p>O <strong>laço natural</strong> dela é formado por <code>c</code>, o <strong>cabeçalho</strong>, e por todos os blocos que chegam a <code>n</code> sem passar por <code>c</code>.</p>
+<p>Exigir a dominância garante que o laço tem <strong>uma só entrada</strong>. É isso que permite colocar código "logo antes do laço" com segurança. Programas sem <code>goto</code> explícito sempre produzem laços desse tipo.</p>
+</div>
+<div id="lab-lacos" class="my-4"></div>
+</section>
+
+<section id="otimiza" data-toc="Otimizar laços" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-bolt text-amber-400 mr-2"></i>O que fazer com um laço</h2>
+<div class="ah-prose">
+<h3>Movimento de código invariante</h3>
+<p>Se uma conta dá sempre o mesmo resultado a cada volta, faça-a <strong>uma vez, antes</strong> do laço.</p>
+</div>
+<pre class="ah-code my-4"><code>while (i &lt; n) {                     t = k * k;
+    a[i] = k * k + i;      →        while (i &lt; n) { a[i] = t + i; i = i + 1; }
+    i = i + 1;
+}</code></pre>
+<div class="ah-prose">
+<p>É preciso cuidado. Mover <code>x = y op z</code> só é seguro se:</p>
+<ol><li><code>y</code> e <code>z</code> não mudam dentro do laço;</li><li>essa é a <strong>única</strong> definição de <code>x</code> no laço;</li><li>o valor anterior de <code>x</code> não é usado no laço, nem depois dele;</li><li>a instrução não pode falhar. Uma divisão movida para fora falharia mesmo quando o laço não roda nenhuma vez.</li></ol>
+<h3>Variáveis de indução e redução de força</h3>
+<p>Em <code>endereco = base + i * 8</code>, com <code>i</code> crescendo de 1 em 1, o endereço cresce de 8 em 8. Troque a multiplicação por uma soma: <code>endereco = endereco + 8</code>.</p>
+<h3>Desenrolar</h3>
+<p>Copie o corpo 4 vezes e avance de 4 em 4. Há um teste a cada quatro voltas, e as quatro cópias podem ser executadas em paralelo por instruções vetoriais.</p>
+</div>
+<div id="lab-invariante" class="my-4"></div>
+</section>
+
+<section id="ssa" data-toc="A forma SSA" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-1 text-violet-400 mr-2"></i>SSA: cada nome, uma definição</h2>
+<div class="ah-prose">
+<p>Muita dificuldade das análises vem de uma variável ter <strong>vários</strong> valores ao longo do programa. A <strong>atribuição única estática</strong> (SSA) elimina o problema: cada variável é definida em <strong>um só</strong> lugar do texto. Cada nova atribuição ganha um nome novo.</p>
+</div>
+<pre class="ah-code my-4"><code>x = 1                 x1 = 1
+x = x + 2      →      x2 = x1 + 2
+y = x * 3             y1 = x2 * 3</code></pre>
+<div class="ah-prose">
+<p>Agora, ao ver <code>x2</code>, sabe-se exatamente de onde ele veio. Não é preciso calcular definições alcançantes: o <strong>nome</strong> já diz.</p>
+<h3>E quando dois caminhos se encontram?</h3>
+</div>
+<pre class="ah-code my-4"><code>if (c) x = 1; else x = 2;
+print(x);                         qual? x1 ou x2?</code></pre>
+<div class="ah-prose">
+<p>Insere-se uma função fictícia, <strong>φ</strong> (phi), que escolhe conforme o caminho por onde se veio:</p>
+</div>
+<pre class="ah-code my-4"><code>x3 = φ(x1, x2)
+print(x3)</code></pre>
+<div class="ah-prose">
+<p>A φ não existe na máquina. Ao gerar código, ela vira cópias no fim de cada predecessor ou, melhor ainda, desaparece quando os três nomes recebem o mesmo registrador.</p>
+<h3>Onde colocar as φ</h3>
+<p>Só onde a definição deixa de ser a única possível: o primeiro ponto em que o caminho dela se encontra com outro. Esse lugar é a <strong>fronteira de dominância</strong> do bloco que define a variável. A φ também é uma definição, e pode exigir outras: repete-se até estabilizar.</p>
+</div>
+<div id="lab-ssa" class="my-4"></div>
+</section>
+
+<section id="vantagem" data-toc="Por que todos usam SSA" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-trophy text-rose-400 mr-2"></i>Por que todo compilador moderno usa SSA</h2>
+<div class="ah-prose">
+<p>Com SSA, as otimizações ficam quase triviais:</p>
+<ul><li><strong>Código morto</strong>: um nome sem usos pode ser apagado. Basta contar.</li><li><strong>Propagação de constantes</strong>: se <code>x2 = 5</code>, todo uso de <code>x2</code> é 5, em qualquer lugar do programa.</li><li><strong>Subexpressões comuns</strong>: se dois nomes são definidos por <code>a1 + b3</code>, são iguais. Não há como <code>a1</code> ter mudado.</li><li><strong>Registradores</strong>: o grafo de interferência de um programa em SSA pode ser colorido de forma ótima em tempo polinomial.</li></ul>
+<p>GCC, LLVM, V8, a JVM e Go usam SSA. O código intermediário do LLVM <strong>é</strong> SSA: por isso os nomes <code>%1</code>, <code>%2</code>, <code>%3</code> nunca se repetem.</p>
+</div>
+<div class="ah-callout ah-callout-ok my-4"><i class="fa-solid fa-circle-check mt-1" aria-hidden="true"></i><div><strong>Guarde isto.</strong> Fazer a análise uma vez e guardar o resultado <strong>nos nomes</strong>: essa é a ideia da SSA.</div></div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. No grafo 1→2, 2→3, 2→4, 3→5, 4→5, 5→2, 5→6, quais são os dominadores de 5, a aresta de retorno e o laço natural?</summary><div><div class="ah-prose">
+<p>Dom[5] = {1, 2, 5}: por 3 ou por 4, todo caminho passa por 1 e 2. A aresta <strong>5→2</strong> é de retorno, porque 2 domina 5. O laço é {2, 3, 4, 5}, com cabeçalho 2.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Passe para SSA: <code>i = 0; while (i &lt; 3) i = i + 1; print(i);</code></summary><div><div class="ah-prose">
+<p>O cabeçalho do laço recebe <code>i</code> de dois lugares, da entrada e do fim do corpo:</p>
+</div>
+<pre class="ah-code my-4"><code>    i1 = 0
+L1: i2 = φ(i1, i3)
+    if i2 &gt;= 3 goto L2
+    i3 = i2 + 1
+    goto L1
+L2: print i2</code></pre></div></details>
+<details class="ah-exerc"><summary>3. Pode-se mover <code>x = a / b</code> para fora de <code>while (b != 0 &amp;&amp; i &lt; n) { x = a / b; ... }</code>, se a e b não mudam?</summary><div><div class="ah-prose">
+<p>Não de forma direta: se b = 0, o laço nunca executaria a divisão, e a versão movida <strong>falharia</strong>. A saída é transformar em <code>if (b != 0 &amp;&amp; i &lt; n) { x = a / b; do { ... } while (...); }</code>. A divisão fica depois do teste e antes do laço.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório de laços, escreva um programa com dois laços aninhados e identifique qual cabeçalho domina o outro.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório de invariantes, torne a conta dependente de <code>i</code>. O passe ainda a move? Explique qual condição falhou.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Passe para SSA, à mão, um programa com <code>if</code> dentro de <code>while</code>. Confira com o laboratório.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Rode <code>clang -S -emit-llvm -O1</code> em uma função com laço e encontre as instruções <code>phi</code>. Relacione cada uma com uma variável do fonte.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Seções 6.2.4, 9.1.7, 9.1.8 e 9.6.</li>
+<li class="text-slate-300 leading-relaxed">CYTRON, Ron et al. Efficiently Computing Static Single Assignment Form and the Control Dependence Graph. <em>ACM TOPLAS</em>, v. 13, n. 4, p. 451-490, 1991. <a class="ah-cita" href="https://doi.org/10.1145/115372.115320" target="_blank" rel="noopener">doi.org/10.1145/115372.115320</a>.</li>
+<li class="text-slate-300 leading-relaxed">RASTELLO, Fabrice; BOUCHEZ TICHADOU, Florent (org.). <em>SSA-based Compiler Design</em>. Springer, 2022. <a class="ah-cita" href="https://doi.org/10.1007/978-3-030-80515-9" target="_blank" rel="noopener">doi.org/10.1007/978-3-030-80515-9</a>.</li>
+<li class="text-slate-300 leading-relaxed">MUCHNICK, Steven S. <em>Advanced Compiler Design and Implementation</em>. Morgan Kaufmann, 1997. Capítulos 7, 13 e 14.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">O que torna uma aresta n → c uma aresta de retorno?</p>
+<button class="ah-quiz-opt">c ter número menor que n</button>
+<button class="ah-quiz-opt">c dominar n</button>
+<button class="ah-quiz-opt">n ter dois sucessores</button>
+<button class="ah-quiz-opt">c ser a entrada do programa</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">É preciso que todo caminho até n já tenha passado por c. Só voltar no texto não basta.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Para que serve uma função φ?</p>
+<button class="ah-quiz-opt">Para chamar uma biblioteca matemática</button>
+<button class="ah-quiz-opt">Para marcar o início do laço</button>
+<button class="ah-quiz-opt">Para dar um nome único ao valor que pode vir de caminhos diferentes</button>
+<button class="ah-quiz-opt">Para guardar registradores</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Ela escolhe entre as versões da variável conforme o predecessor de onde se veio.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="0">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Por que a propagação de constantes é mais simples em SSA?</p>
+<button class="ah-quiz-opt">Porque cada nome tem uma só definição, válida em todos os usos</button>
+<button class="ah-quiz-opt">Porque não há laços em SSA</button>
+<button class="ah-quiz-opt">Porque φ calcula constantes</button>
+<button class="ah-quiz-opt">Porque os nomes são menores</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Não é preciso perguntar se a variável mudou no caminho: aquele nome nunca muda.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+var EX = { a: 'i = 1\ns = 0\nL1: if i > 10 goto L2\ns = s + i\ni = i + 1\ngoto L1\nL2: print s', b: 'i = 0\nx = 0\nL1: if i >= 6 goto L4\nif i < 3 goto L2\nx = x + 2\ngoto L3\nL2: x = x + 1\nL3: i = i + 1\ngoto L1\nL4: print x', c: 'i = 0\nt = 0\nL1: if i >= 3 goto L4\nj = 0\nL2: if j >= 3 goto L3\nt = t + j\nj = j + 1\ngoto L2\nL3: i = i + 1\ngoto L1\nL4: print t', d: 'c = 1\nif c > 0 goto L1\nx = 2\ngoto L2\nL1: x = 1\nL2: print x' };
+var OP = [['a', 'laço simples'], ['b', 'if dentro de laço'], ['c', 'laços aninhados'], ['d', 'if com dois lados'], ['meu', 'o meu, abaixo']], MEU = { id: 's', r: 'Meu código de três endereços (escolha “o meu”)', area: 5, v: 'x = 1\nL: x = x * 2\nif x < 50 goto L\nprint x' };
+var pega = function (v) { var B = CC.blocos(CC.tac(v.k === 'meu' ? v.s : EX[v.k])); if (B.length > 12) throw new Error('Use até 12 blocos.'); return B; }, b1 = function (i) { return 'B' + (i + 1); };
+CC.sim('lab-lacos', { controles: [{ id: 'k', r: 'Programa', ops: OP, v: 'b' }, MEU, { id: 'q', r: 'Destacar os dominadores do bloco', min: 1, max: 9, passo: 1, v: 5 }], saida: function (v) {
+  var B = pega(v), D = CC.dominadores(B), L = CC.lacos(B, D), q = Math.min(+v.q, B.length) - 1, vol = {}; L.forEach(function (l) { l.volta.forEach(function (n) { vol[n + '>' + l.cab] = 1; }); });
+  var filhos = function (i) { return { r: b1(i), e: i === q ? 'on' : D.D[q].has(i) ? 'ok' : '', f: B.map(function (_, k) { return k; }).filter(function (k) { return D.idom[k] === i; }).map(filhos) }; };
+  return [CC.lado(CC.fluxo(B, { no: function (i) { return i === q ? 'on' : D.D[q].has(i) ? 'ok' : ''; }, arco: function (a, b) { return vol[a + '>' + b] ? 'novo' : ''; } }), [{ rot: 'Árvore de dominadores' }, CC.arvore(filhos(0), { dy: 50 }), { tab: { c: ['bloco', 'dominado por', 'imediato'], l: B.map(function (_, i) { return [b1(i), D.alc.has(i) ? Array.from(D.D[i]).sort(function (a, b) { return a - b; }).map(b1).join(', ') : 'inalcançável', D.idom[i] == null ? '–' : b1(D.idom[i])]; }), on: [q] } }]),
+    L.length ? { rot: 'Laços naturais', tab: { c: ['cabeçalho', 'aresta de retorno', 'blocos'], l: L.map(function (l) { return [b1(l.cab), l.volta.map(function (n) { return b1(n) + ' → ' + b1(l.cab); }).join(', '), Array.from(l.nos).sort(function (a, b) { return a - b; }).map(b1).join(', ')]; }) } } : LAB.nota('Não há laço: nenhuma aresta volta para quem a domina.'), LAB.nota('No grafo, a seta destacada é a de retorno. Em destaque, o bloco escolhido; em verde, os que o dominam.')];
+} });
+CC.sim('lab-invariante', { controles: [{ id: 's', r: 'Programa em Mini', area: 8, v: 'int k = 7; int n = 50; int s = 0; int i = 0;\nwhile (i < n) {\n  s = s + (s + k) % (k * n - 3) + i;\n  i = i + 1;\n}\nprint(s);' }, { id: 'c', r: 'Tornar k desconhecido', ops: [['n', 'não: k é constante'], ['s', 'sim: k vem de uma função']], v: 's' }], saida: function (v) {
+  var src = v.c === 's' ? 'int le(int x) { return x; }\n' + v.s.replace(/\b(k|n)\s*=\s*(\d+)/g, '$1 = le($2)') : v.s, r = CC.compila(src, 6); if (r.erros.length) throw new Error(r.erros[0].m + '.');
+  var main = function (f) { return f[f.length - 1]; }, qs = Object.keys(CC.PASSES), sem = CC.otimiza(r.tac, qs.filter(function (p) { return p !== 'invariante de laço'; })), com = r.ot, a = CC.executa(sem.funcs), b = CC.executa(com.funcs), mv = com.hist.filter(function (h) { return h.p === 'invariante de laço'; }).reduce(function (s, h) { return s.concat(h.nota); }, []), c = function (f) { return main(f).cod.map(function (x) { return (x.o === 'rot' ? '' : '  ') + CC.txtI(x); }); };
+  return [CC.lado({ rot: 'Sem o passe', cod: c(sem.funcs) }, { rot: 'Com o passe', cod: c(com.funcs) }), LAB.cartoes([['executadas sem', a.n], ['executadas com', b.n, b.n < a.n ? 'ok' : ''], ['instruções movidas', mv.length, mv.length ? 'ok' : '']]), LAB.nota(mv.length ? 'Saíram do laço: <code>' + mv.map(LAB.esc).join('</code>, <code>') + '</code>.' : 'Nada foi movido: ou não há conta invariante, ou ela já foi resolvida como constante.')];
+} });
+CC.roteiro('lab-ssa', { controles: [{ id: 'k', r: 'Programa', ops: OP, v: 'd' }, MEU], quadros: function (v) {
+  var B = pega(v), S = CC.ssa(B), D = S.dom, V = CC.vivas(B), Q = [], defs = {}; B.forEach(function (b, i) { b.ins.forEach(function (x) { if (x.d) { (defs[x.d] = defs[x.d] || new Set()).add(i); } }); });
+  var mult = Object.keys(defs).filter(function (k) { return B.reduce(function (s, b) { return s + b.ins.filter(function (x) { return x.d === k; }).length; }, 0) > 1; });
+  Q.push({ t: 'O programa original. ' + (mult.length ? 'Têm mais de uma definição: <code>' + mult.join(', ') + '</code>.' : 'Cada variável já tem uma só definição.'), v: [CC.fluxo(B)] });
+  Q.push({ t: 'A fronteira de dominância de um bloco é onde a influência dele acaba: o primeiro encontro com outro caminho.', v: [CC.lado(CC.fluxo(B), { tab: { c: ['bloco', 'fronteira'], l: B.map(function (_, i) { return [b1(i), Array.from(D.DF[i]).map(b1).join(', ') || '–']; }) } })] });
+  var phis = []; S.B.forEach(function (b, i) { b.phi.forEach(function (p) { phis.push([i, p]); }); }); var vistos = [];
+  Object.keys(defs).forEach(function (k) { var on = phis.filter(function (p) { return p[1].v === k; }).map(function (p) { return p[0]; }), df = new Set(); defs[k].forEach(function (i) { D.DF[i].forEach(function (x) { df.add(x); }); }); if (!df.size) return; vistos.push(k); var mortas = Array.from(df).filter(function (x) { return !V.IN[x].has(k); });
+    Q.push({ t: '<code>' + k + '</code> é definida em ' + Array.from(defs[k]).map(b1).join(', ') + '. ' + (on.length ? 'Precisa de φ em <strong>' + on.map(b1).join(', ') + '</strong>.' : '') + (mortas.length ? ' Em ' + mortas.map(b1).join(', ') + ', ela não está viva: a φ seria inútil e não é criada.' : ''), v: [CC.fluxo(B, { no: function (i) { return on.indexOf(i) >= 0 ? 'on' : defs[k].has(i) ? 'ok' : ''; } })] }); });
+  var nphi = phis.length, phiB = B.map(function (b, i) { return Object.assign({}, b, { ins: S.B[i].phi.length ? b.ins.slice(0, b.ins[0].o === 'rot' ? 1 : 0).concat(S.B[i].phi.map(function (p) { return { o: 'phi', d: p.v, v: p.v, as: p.as.map(function () { return p.v; }) }; }), b.ins.slice(b.ins[0].o === 'rot' ? 1 : 0)) : b.ins }); });
+  if (nphi) Q.push({ t: 'Com as φ no lugar. Falta numerar. Cada φ tem um argumento para cada predecessor.', v: [CC.fluxo(phiB, { ins: function (i, k) { return phiB[i].ins[k].o === 'phi' ? 'novo' : ''; } })] });
+  Q.push({ t: '<strong>Numeração pela árvore de dominadores.</strong> Cada definição ganha um número novo, e cada uso recebe o número da definição que o domina.' + (nphi ? ' Os argumentos das φ seguem a ordem dos predecessores.' : ' Nenhuma φ foi necessária.'), v: [CC.lado(CC.fluxo(B), CC.fluxo(S.B, { ins: function (i, k) { return S.B[i].ins[k].o === 'phi' ? 'novo' : ''; } }))] });
+  return Q;
+} });
+})();
+</script>
+</body>
+</html>

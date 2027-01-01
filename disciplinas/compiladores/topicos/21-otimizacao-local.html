@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Otimização: fazer o mesmo com menos · Compiladores · AcademicHub</title>
+<meta name="description" content="Otimizações clássicas de compiladores: dobra de constantes, identidades algébricas, propagação de cópias, subexpressões comuns, código morto, redução de força e limites de segurança.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/21-otimizacao-local">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-gauge-high text-fuchsia-400 mr-2"></i>Melhorar sem mudar</h2>
+<div class="ah-prose">
+<p>"Otimizar" é um nome exagerado: o compilador não encontra o programa <strong>ótimo</strong>. Provar que não existe versão mais curta de um programa é impossível em geral. Ele aplica <strong>melhorias</strong> seguras, uma depois da outra.</p>
+<p>Duas regras governam tudo:</p>
+<ol><li><strong>Segurança</strong>: o programa otimizado precisa dar o mesmo resultado, para <strong>qualquer</strong> entrada.</li><li><strong>Lucro</strong>: em média, a mudança precisa valer a pena.</li></ol>
+<p>A primeira não se negocia. Uma otimização que erra uma vez em um bilhão é um defeito gravíssimo, porque o programador vai procurar o erro no próprio código.</p>
+</div>
+</section>
+
+<section id="por-que" data-toc="De onde vem o desperdício" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-question text-sky-400 mr-2"></i>Por que há o que otimizar, se eu programo bem?</h2>
+<div class="ah-prose">
+<p>Porque boa parte do desperdício não está no seu texto. Ele nasce na tradução:</p>
+<ul><li><code>a[i] = a[i] + 1</code> calcula o endereço <code>base + i * 8</code> <strong>duas vezes</strong>, e você não tem como evitar.</li><li>Uma constante <code>TAM = 100</code> usada em <code>TAM * 2</code> vira uma multiplicação de dois números conhecidos.</li><li>Funções pequenas e genéricas, chamadas com argumentos fixos, testam condições cujo resultado já se sabe.</li></ul>
+<p>O otimizador permite escrever código <strong>claro</strong> e ter código <strong>rápido</strong>.</p>
+</div>
+</section>
+
+<section id="passes" data-toc="As transformações" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-list-ol text-emerald-400 mr-2"></i>As transformações clássicas</h2>
+<div class="ah-prose">
+<h3>Dobra de constantes</h3>
+<p>Se os dois operandos são conhecidos, calcule agora: <code>x = 4 * 5</code> vira <code>x = 20</code>.</p>
+<h3>Identidades algébricas</h3>
+<p><code>x + 0</code>, <code>x * 1</code> e <code>x / 1</code> são <code>x</code>. <code>x * 0</code> é 0, se x for inteiro.</p>
+<h3>Redução de força</h3>
+<p>Troque uma operação cara por uma barata: <code>x * 2</code> por <code>x + x</code>; <code>x * 8</code> por um deslocamento de 3 bits; <code>x % 8</code>, sem sinal, por <code>x &amp; 7</code>.</p>
+<h3>Propagação de cópias e constantes</h3>
+<p>Depois de <code>y = x</code>, use <code>x</code> no lugar de <code>y</code> enquanto nenhum dos dois mudar. Sozinha, não economiza nada. Ela <strong>libera</strong> as outras: a cópia pode ficar sem uso.</p>
+<h3>Eliminação de subexpressões comuns</h3>
+<p>Se <code>b + c</code> já foi calculado e nem b nem c mudaram, reaproveite o resultado. É o DAG do tópico 15 em ação.</p>
+<h3>Eliminação de código morto</h3>
+<p>Se ninguém vai ler o valor e a instrução não tem outro efeito, apague-a. <code>print</code> e chamadas de função <strong>têm</strong> efeito: ficam.</p>
+<h3>Código inalcançável e limpeza de desvios</h3>
+<p>Um bloco a que ninguém chega sai do programa. Um salto para outro salto vai direto ao destino final.</p>
+</div>
+</section>
+
+<section id="cascata" data-toc="Uma abre caminho para a outra" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-water text-amber-400 mr-2"></i>O efeito dominó</h2>
+<div class="ah-prose">
+<p>Separadas, essas melhorias parecem modestas. Juntas, são impressionantes. Acompanhe cada passe sobre o seu programa. O código é mostrado antes e depois, com o que mudou:</p>
+</div>
+<div id="lab-passes" class="my-4"></div>
+<div class="ah-prose">
+<p>No exemplo, a dobra revelou uma constante, a propagação a levou adiante, isso criou <strong>outra</strong> conta com constantes, e assim por diante. Por isso o otimizador repete a sequência até nada mudar: mais um cálculo de <strong>ponto fixo</strong>.</p>
+</div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> É como arrumar um quarto. Ao tirar a roupa da cadeira, a cadeira pode voltar à mesa, e a mesa libera o canto. Nenhum passo sozinho arruma o quarto.</div></div>
+<div class="ah-callout ah-callout-ok my-4"><i class="fa-solid fa-circle-check mt-1" aria-hidden="true"></i><div><strong>Guarde isto.</strong> A <strong>ordem</strong> dos passes importa, e não existe uma ordem perfeita. Os compiladores reais repetem alguns passes várias vezes, em pontos diferentes. <code>-O2</code> e <code>-O3</code> são, na prática, listas de passes.</div></div>
+</section>
+
+<section id="exemplo" data-toc="Exemplo à mão" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pencil text-violet-400 mr-2"></i>Exemplo resolvido à mão</h2>
+<pre class="ah-code my-4"><code>(0) original      (1) dobra        (2) propagação    (3) comuns      (4) propag. + morto
+a = 2 * 3         a = 6            a = 6             a = 6
+b = x + a         b = x + a        b = x + 6         b = x + 6       b = x + 6
+c = x + 6         c = x + 6        c = x + 6         c = b
+d = b * c         d = b * c        d = b * c         d = b * c       d = b * b
+print d           print d          print d           print d         print d</code></pre>
+<div class="ah-prose">
+<p>No passo 3, <code>x + 6</code> só foi reconhecido como repetido porque o passo 2 trocou <code>a</code> por 6. De cinco instruções, restaram três.</p>
+</div>
+</section>
+
+<section id="proibido" data-toc="O que é proibido" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-ban text-rose-400 mr-2"></i>Quando a álgebra não vale</h2>
+<div class="ah-prose">
+<p>A matemática da escola trata de números reais e inteiros sem limite. O computador, não.</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>"Simplificação"</th><th>Por que é perigosa</th></tr></thead><tbody><tr><td><code>x * 0</code> → <code>0</code> com reais</td><td>se x é infinito ou NaN, o resultado é NaN</td></tr><tr><td><code>(a + b) + c</code> → <code>a + (b + c)</code> com reais</td><td>o arredondamento muda. Com a = 1e20, b = -1e20, c = 1: dá 1 e 0</td></tr><tr><td><code>x / x</code> → <code>1</code></td><td>falha se x = 0</td></tr><tr><td>apagar <code>y = a / b</code> sem uso</td><td>com b = 0, o programa deixaria de acusar o erro</td></tr><tr><td>adiantar uma leitura de memória</td><td>o ponteiro pode ser inválido nos outros caminhos</td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>A opção <code>-ffast-math</code> do GCC <strong>autoriza</strong> as duas primeiras. Nunca a use sem medir a diferença nos resultados.</p>
+<h3>O comportamento indefinido em C</h3>
+<p>Em C, estourar um inteiro com sinal é <em>indefinido</em>: o padrão diz que o programa não pode fazer isso. O compilador conclui que <strong>não acontece</strong>, e usa a conclusão:</p>
+</div>
+<pre class="ah-code my-4"><code>if (x + 1 &gt; x) { ... }        // com x int, o teste é apagado: "sempre verdadeiro"</code></pre>
+<div class="ah-prose">
+<p>Quem escreveu esse teste para detectar estouro fica sem a proteção. Não é erro do otimizador: é o contrato da linguagem.</p>
+</div>
+</section>
+
+<section id="medir" data-toc="Medir" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-stopwatch text-teal-400 mr-2"></i>Meça antes de acreditar</h2>
+<div class="ah-prose">
+<p>Donald Knuth escreveu que a otimização prematura é a raiz de todo mal, referindo-se a pequenas eficiências. O compilador já faz as pequenas. A sua parte é escolher bem o <strong>algoritmo</strong>: nenhum <code>-O3</code> transforma uma busca quadrática em uma linear.</p>
+</div>
+<div id="lab-mede" class="my-4"></div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Otimize à mão: <code>t1 = 8 / 2; t2 = y * t1; t3 = y * 4; x = t2 - t3; print x</code>, com inteiros.</summary><div><div class="ah-prose">
+<p>Dobra: <code>t1 = 4</code>. Propagação: <code>t2 = y * 4</code>. Comuns: <code>t3 = t2</code>. Propagação: <code>x = t2 - t2</code>. Identidade: <code>x = 0</code> (vale para inteiros). Código morto: t1, t2 e t3 saem. Resta <code>print 0</code>.</p>
+<p>Com reais, <code>t2 - t2</code> <strong>não</strong> pode virar 0: se y for infinito, é NaN.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Por que a instrução <code>t = f(x)</code>, com <code>t</code> nunca usado, não pode ser apagada? Quando poderia?</summary><div><div class="ah-prose">
+<p>Porque <code>f</code> pode imprimir, alterar uma global ou não terminar. Poderia ser apagada se o compilador provasse que <code>f</code> é <strong>pura</strong> e sempre termina. Ele faz isso analisando o corpo, ou confiando em uma marca do programador.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Em <code>a = b + c; *p = 5; d = b + c</code>, a segunda soma é redundante?</summary><div><div class="ah-prose">
+<p>Não se sabe. Se <code>p</code> aponta para <code>b</code> ou <code>c</code>, o valor mudou. Sem informação, o compilador <strong>não</strong> pode reaproveitar. É o problema do <strong>apelido</strong> (<em>aliasing</em>), e é por isso que C tem <code>restrict</code> e que Fortran, sem ponteiros livres, costuma ser mais fácil de otimizar.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No primeiro laboratório, escreva um programa de 8 linhas que o otimizador reduza a um único <code>print</code>.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Use a seleção de passes do segundo laboratório para descobrir qual deles, retirado, causa o maior prejuízo no seu programa.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No <em>Compiler Explorer</em>, compare <code>-O0</code>, <code>-O1</code> e <code>-O2</code> para uma função que soma os números de 1 a n. O que o Clang faz com o laço?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Calcule em Python <code>(1e20 - 1e20) + 1</code> e <code>1e20 + (-1e20 + 1)</code> e explique.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Seções 8.5, 8.7 e 9.1.</li>
+<li class="text-slate-300 leading-relaxed">COOPER, Keith D.; TORCZON, Linda. <em>Engineering a Compiler</em>. 3. ed. Morgan Kaufmann, 2022. Capítulo 8.</li>
+<li class="text-slate-300 leading-relaxed">GOLDBERG, David. What Every Computer Scientist Should Know About Floating-Point Arithmetic. <em>ACM Computing Surveys</em>, v. 23, n. 1, p. 5-48, 1991. <a class="ah-cita" href="https://doi.org/10.1145/103162.103163" target="_blank" rel="noopener">doi.org/10.1145/103162.103163</a>.</li>
+<li class="text-slate-300 leading-relaxed">LATTNER, Chris. <em>What Every C Programmer Should Know About Undefined Behavior</em>. 2011. <a class="ah-cita" href="https://blog.llvm.org/2011/05/what-every-c-programmer-should-know.html" target="_blank" rel="noopener">Leitura livre</a>.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">A propagação de cópias sozinha não reduz instruções. Por que é feita?</p>
+<button class="ah-quiz-opt">Para deixar o código legível</button>
+<button class="ah-quiz-opt">Porque deixa cópias sem uso e revela constantes e repetições para os outros passes</button>
+<button class="ah-quiz-opt">Porque diminui a memória</button>
+<button class="ah-quiz-opt">Porque é obrigatória em SSA</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O ganho vem dos passes seguintes, que agora encontram o que eliminar.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Por que x * 0 não pode virar 0 quando x é real?</p>
+<button class="ah-quiz-opt">Porque a multiplicação é mais rápida</button>
+<button class="ah-quiz-opt">Porque 0 não é real</button>
+<button class="ah-quiz-opt">Porque x pode ser infinito ou NaN, e o resultado seria NaN</button>
+<button class="ah-quiz-opt">Porque muda a ordem de avaliação</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O padrão IEEE 754 define esses casos, e a troca mudaria o resultado do programa.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="0">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Qual destas instruções pode ser apagada se o resultado não for usado?</p>
+<button class="ah-quiz-opt">t = a + b</button>
+<button class="ah-quiz-opt">t = f(a)</button>
+<button class="ah-quiz-opt">t = a / b, com b desconhecido</button>
+<button class="ah-quiz-opt">print a</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">A soma não tem outro efeito. As demais podem imprimir, falhar ou alterar o estado.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+var P0 = 'int base = 4 * 5;\nint x = base + 0;\nint y = x * 3;\nint z = x * 3;\nint nada = y - 1;\nprint(y + z);';
+var main = function (fs) { return fs[fs.length - 1]; }, cods = function (c) { return c.map(function (x) { return (x.o === 'rot' ? '' : '  ') + CC.txtI(x); }); };
+var comp = function (s) { var r = CC.compila(s, 4); if (r.erros.length) throw new Error('Linha ' + r.erros[0].l + ': ' + r.erros[0].m + '.'); return r; };
+/* linhas que mudaram entre duas versões: o que sobra da maior subsequência comum */
+var dif = function (a, b) { var n = a.length, m = b.length, L = [], i, j; for (i = n; i >= 0; i--) { L[i] = []; for (j = m; j >= 0; j--) L[i][j] = i === n || j === m ? 0 : a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]); } var A = [], B = []; i = j = 0; while (i < n || j < m) { if (i < n && j < m && a[i] === b[j]) { i++; j++; } else if (j === m || i < n && L[i + 1][j] >= L[i][j + 1]) A.push(i++); else B.push(j++); } return [A, B]; };
+CC.roteiro('lab-passes', { controles: [{ id: 's', r: 'Programa em Mini', area: 7, v: P0 }], quadros: function (v) {
+  var r = comp(v.s), f = main(r.tac), ant = f.cod, h = r.ot.hist.filter(function (x) { return x.f === f.n; }), pg = 0, n = function (c) { return c.filter(function (x) { return x.o !== 'rot'; }).length; };
+  var Q = [{ t: 'Código recém-gerado, com ' + n(ant) + ' instruções. A última, <code>return 0</code>, encerra o programa.', v: [{ rot: 'Código', cod: cods(ant) }] }];
+  h.forEach(function (x) { var pa = null; if (x.p === 'código morto' && !pg) { pg++; var mo = x.nota.slice(0, 3).join('; '), vi = x.cod.filter(function (y) { return y.o === 'print'; })[0]; if (vi) pa = { q: 'O próximo passe é o de código morto. Qual destas instruções ele pode apagar?', ops: [CC.txtI(vi), x.nota[0], 'return 0'], c: 1, e: 'O resultado dela não é mais lido por ninguém. Imprimir e encerrar são efeitos, e ficam.' }; }
+    var a = cods(ant), b = cods(x.cod), d = dif(a, b); Q.push({ t: 'Rodada ' + x.rod + ', <strong>' + x.p + '</strong>: ' + x.nota.length + ' mudança(s). <code>' + LAB.esc(x.nota.slice(0, 4).join('</code>, <code>')).replace(/&lt;\/code&gt;, &lt;code&gt;/g, '</code>, <code>') + '</code>' + (x.nota.length > 4 ? ' e outras' : '') + '.', pa: pa, v: [CC.lado({ rot: 'Antes: ' + n(ant) + ' instruções', cod: a, em: d[0] }, { rot: 'Depois: ' + n(x.cod) + ' instruções', cod: b, em: d[1] })] }); ant = x.cod; });
+  Q.push({ t: '<strong>Uma rodada inteira sem mudança: fim.</strong> De ' + n(f.cod) + ' para ' + n(ant) + ' instruções.', v: [CC.lado({ rot: 'Original', cod: cods(f.cod) }, { rot: 'Otimizado', cod: cods(ant) })] });
+  return Q;
+} });
+CC.sim('lab-mede', { controles: [{ id: 's', r: 'Programa em Mini', area: 9, v: 'int n = 20; int k = 3; int s = 0; int i = 0;\nwhile (i < n * 2) {\n  int a = k * k + 1;\n  int b = k * k + 1;\n  s = s + a * b + i;\n  i = i + 1;\n}\nprint(s);' }, { id: 'q', r: 'Retirar um passe', ops: [['', 'nenhum: usar todos']].concat(Object.keys(CC.PASSES).map(function (p) { return [p, 'sem ' + p]; })), v: '' }], saida: function (v) {
+  var r = comp(v.s), q = Object.keys(CC.PASSES).filter(function (p) { return p !== v.q; }), o = CC.otimiza(r.tac, q), a = CC.executa(r.tac), b = CC.executa(o.funcs), t = CC.executa(r.ot.funcs);
+  return [LAB.cartoes([['executadas, sem otimizar', a.n], ['executadas, otimizado', b.n, 'ok'], ['economia', LAB.fmt(100 * (1 - b.n / a.n), 1) + '%']]), LAB.barras([['original', a.n, 'off'], ['com todos os passes', t.n, 'ok'], [v.q ? 'sem ' + v.q : 'esta escolha', b.n, '']]), { rot: 'Código otimizado', cod: cods(main(o.funcs).cod) }, LAB.nota('As duas versões imprimem <code>' + LAB.esc(b.saida.join(' ') || 'nada') + '</code>.' + (a.saida.join() === b.saida.join() ? ' A regra da segurança foi respeitada.' : ''), 'ok')];
+} });
+})();
+</script>
+</body>
+</html>

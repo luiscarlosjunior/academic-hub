@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-root="../../../">
+<head>
+<script>try{if(localStorage.getItem('academic-hub:tema')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>O autômato LR(0) e a tabela SLR · Compiladores · AcademicHub</title>
+<meta name="description" content="Construção do autômato LR(0) e da tabela SLR(1): itens, fecho, transições, ações de empilhar e reduzir com FOLLOW, análise passo a passo e laboratório com a sua gramática.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/hub.css?v=tema5">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
+<link rel="stylesheet" href="../../../assets/css/compiladores.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body class="min-h-full flex flex-col" data-topic="comp/09-lr0-e-slr">
+
+<header id="ah-header" class="bg-slate-800/80 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50"></header>
+
+<section class="ah-grid-bg border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="ah-topic-hero"></div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1 w-full">
+
+  <aside class="lg:col-span-3 order-2 lg:order-1 ah-no-print">
+    <div class="lg:sticky lg:top-20">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500 font-bold mb-2 px-3">Nesta página</p>
+      <nav id="ah-toc" class="space-y-0.5"></nav>
+    </div>
+  </aside>
+
+  <main class="lg:col-span-9 order-1 lg:order-2 space-y-8 min-w-0">
+
+<section id="visao" data-toc="Visão geral" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-diagram-project text-fuchsia-400 mr-2"></i>Uma máquina que nunca esquece onde está</h2>
+<div class="ah-prose">
+<p>No tópico 8, a pergunta ficou em aberto: como saber se o topo da pilha é mesmo o <em>handle</em>? A resposta é surpreendente. Um <strong>autômato finito</strong>, como os da análise léxica, lê a pilha e diz exatamente o que fazer.</p>
+<p>Este é o tópico mais temido da disciplina. Ele tem só <strong>três ideias</strong>, e cada uma é simples:</p>
+<ol><li>Um <strong>item</strong> marca até onde já lemos uma produção.</li><li>Um <strong>estado</strong> reúne todos os itens possíveis em um momento.</li><li>Uma <strong>tabela</strong> registra o que fazer em cada estado.</li></ol>
+<p>Vá devagar. Faça no papel junto com a animação. Quem constrói um autômato LR à mão uma vez entende para sempre.</p>
+</div>
+</section>
+
+<section id="item" data-toc="Ideia 1: o item" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-location-dot text-sky-400 mr-2"></i>Ideia 1: um ponto que marca o progresso</h2>
+<div class="ah-prose">
+<p>Um <strong>item</strong> é uma produção com um ponto em alguma posição do lado direito:</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Item</th><th>Significado</th></tr></thead><tbody><tr><td><code>E → • E + T</code></td><td>espero encontrar um E, um + e um T; ainda não vi nada</td></tr><tr><td><code>E → E • + T</code></td><td>já vi o E; agora espero um +</td></tr><tr><td><code>E → E + • T</code></td><td>falta só o T</td></tr><tr><td><code>E → E + T •</code></td><td>vi tudo: <strong>posso reduzir</strong></td></tr></tbody></table></div>
+<div class="ah-callout ah-callout-info my-4"><i class="fa-solid fa-lightbulb mt-1" aria-hidden="true"></i><div><strong>Intuição.</strong> É um marcador de livro. À esquerda do ponto, o que já foi lido e está na pilha. À direita, o que falta. Ponto no fim: capítulo terminado.</div></div>
+</section>
+
+<section id="fecho" data-toc="Ideia 2: fecho e transição" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-object-group text-emerald-400 mr-2"></i>Ideia 2: estados como conjuntos de itens</h2>
+<div class="ah-prose">
+<p>O analisador raramente sabe qual produção está lendo. Ele guarda <strong>todas as que ainda são possíveis</strong>, como fizemos com os subconjuntos no tópico 4.</p>
+<h3>Fecho</h3>
+<p>Se o ponto está antes de um não terminal, como em <code>E → E + • T</code>, espero um T. Mas um T começa por alguma das suas produções. Então também espero, neste mesmo momento, <code>T → • T * F</code> e <code>T → • F</code>. E se espero um F, espero <code>F → • ( E )</code> e <code>F → • id</code>.</p>
+<p>&gt; Para cada item com o ponto antes de B, acrescente todas as produções de B com o ponto no início. Repita até não haver novidade.</p>
+<h3>Transição</h3>
+<p>Para ir de um estado com o símbolo X: pegue os itens que têm X logo depois do ponto, <strong>avance o ponto</strong> e faça o fecho.</p>
+<h3>Exemplo resolvido</h3>
+<p>Gramática pequena, para caber no papel: <code>E → E + T | T</code> e <code>T → id</code>. Primeiro, acrescente <code>E' → E</code>, para que exista um momento único de aceitar.</p>
+<ul><li><strong>Estado 0</strong>: começa com <code>E' → • E</code>. Fecho: entram <code>E → • E + T</code>, <code>E → • T</code> e <code>T → • id</code>.</li><li>De 0 com <strong>E</strong>: avançam dois itens. <strong>Estado 1</strong>: <code>E' → E •</code> e <code>E → E • + T</code>.</li><li>De 0 com <strong>T</strong>: <strong>Estado 2</strong>: <code>E → T •</code>.</li><li>De 0 com <strong>id</strong>: <strong>Estado 3</strong>: <code>T → id •</code>.</li><li>De 1 com <strong>+</strong>: <code>E → E + • T</code>. O ponto está antes de T, então o fecho traz <code>T → • id</code>. <strong>Estado 4</strong>.</li><li>De 4 com <strong>T</strong>: <strong>Estado 5</strong>: <code>E → E + T •</code>. De 4 com <strong>id</strong>: já existe, é o <strong>3</strong>.</li></ul>
+<p>São 6 estados. Nada mais pode avançar.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Estados com os <strong>mesmos itens</strong> são o mesmo estado. Antes de criar um novo, procure na lista. Esquecer disso gera autômatos que nunca terminam.</div></div>
+<div id="lab-automato" class="my-4"></div>
+</section>
+
+<section id="tabela" data-toc="Ideia 3: a tabela" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-table text-amber-400 mr-2"></i>Ideia 3: do autômato à tabela</h2>
+<div class="ah-prose">
+<p>A tabela tem duas partes. <strong>AÇÃO</strong> diz o que fazer com o próximo terminal. <strong>IR-PARA</strong> diz para onde ir depois de uma redução.</p>
+</div>
+<div class="overflow-x-auto my-4"><table class="ah-table"><thead><tr><th>Situação no estado <em>i</em></th><th>O que escrever</th></tr></thead><tbody><tr><td>há transição com o terminal <em>a</em> para o estado <em>j</em></td><td>AÇÃO[i, a] = <code>sj</code> (empilha e vai a <em>j</em>)</td></tr><tr><td>há o item <code>A → α •</code></td><td>AÇÃO[i, a] = <code>rk</code> (reduz pela produção <em>k</em>) para cada <em>a</em> em <strong>FOLLOW(A)</strong></td></tr><tr><td>há o item <code>E' → E •</code></td><td>AÇÃO[i, $] = aceita</td></tr><tr><td>há transição com o não terminal A para <em>j</em></td><td>IR-PARA[i, A] = <em>j</em></td></tr></tbody></table></div>
+<div class="ah-prose">
+<p>O detalhe do FOLLOW é o que distingue os métodos:</p>
+<ul><li><strong>LR(0)</strong> reduz com <strong>qualquer</strong> símbolo à frente. É simples demais: quase nenhuma linguagem serve.</li><li><strong>SLR(1)</strong> só reduz se o símbolo à frente pode vir depois de A. O "S" é de <em>simples</em>.</li></ul>
+<h3>Por que isso resolve o tópico 8</h3>
+<p>Na gramática completa, um dos estados contém <code>E → T •</code> e <code>T → T • * F</code>. O LR(0) fica em dúvida com <code>*</code>: reduzir ou empilhar? O SLR consulta FOLLOW(E) = { $, +, ) }. O <code>*</code> não está lá. Portanto: com <code>*</code>, empilha; com <code>+</code>, <code>)</code> ou fim, reduz. A dúvida acabou.</p>
+</div>
+<div id="lab-tabela" class="my-4"></div>
+</section>
+
+<section id="analise" data-toc="Usando a tabela" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-play text-violet-400 mr-2"></i>O analisador em funcionamento</h2>
+<div class="ah-prose">
+<p>A pilha guarda <strong>estados</strong>, e não símbolos. Cada estado já resume tudo o que foi lido até ali. O laço é curto:</p>
+</div>
+<pre class="ah-code my-4"><code>repita:
+    s = estado no topo;  a = próximo símbolo
+    se AÇÃO[s, a] = empilha j:   empilhe j;  avance a entrada
+    se AÇÃO[s, a] = reduz A → β:
+        desempilhe |β| estados                 ← o lado direito sai
+        t = novo topo
+        empilhe IR-PARA[t, A]                  ← e o A entra
+    se AÇÃO[s, a] = aceita:      fim
+    senão:                       erro de sintaxe</code></pre>
+<div class="ah-prose">
+<p>O passo que mais confunde é a redução. Depois de desempilhar, o estado que aparece é aquele em que estávamos <strong>antes de começar</strong> o A. De lá, pergunta-se: "achei um A; para onde vou?".</p>
+</div>
+<div id="lab-analise" class="my-4"></div>
+<div class="ah-callout ah-callout-ok my-4"><i class="fa-solid fa-circle-check mt-1" aria-hidden="true"></i><div><strong>Guarde isto.</strong> O programa é o mesmo para todas as linguagens. Só a tabela muda. É por isso que existem geradores como o Bison.</div></div>
+</section>
+
+<section id="limites" data-toc="Quando o SLR falha" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-triangle-exclamation text-rose-400 mr-2"></i>Onde o SLR falha</h2>
+<div class="ah-prose">
+<p>Considere atribuições com ponteiros, como em C:</p>
+</div>
+<pre class="ah-code my-4"><code>S → L = R | R
+L → * R | id
+R → L</code></pre>
+<div class="ah-prose">
+<p>Um estado contém <code>S → L • = R</code> e <code>R → L •</code>. Com <code>=</code> à frente, pode-se empilhar. E <code>=</code> está em FOLLOW(R), porque em <code>* R = ...</code> um R vem antes do <code>=</code>. O SLR acusa conflito.</p>
+<p>Mas a gramática não é ambígua. Naquele estado, vindo do <strong>início</strong>, um R seguido de <code>=</code> é impossível. FOLLOW é uma informação global, "em algum lugar da linguagem", e o que precisamos é local: "<strong>aqui</strong>, o que pode vir depois?". O tópico 10 guarda essa informação dentro de cada item.</p>
+<p>Cole essa gramática no laboratório da tabela e veja a célula em conflito.</p>
+</div>
+</section>
+
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-emerald-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Resolva no papel antes de abrir. Em compiladores, fazer a tabela à mão uma vez vale mais que ler dez vezes.</p>
+</div>
+<details class="ah-exerc"><summary>1. Construa os estados LR(0) de <code>S → ( S ) | x</code>.</summary><div><div class="ah-prose">
+<p>Com <code>S' → S</code>:</p>
+<ul><li>0: <code>S' → • S</code>, <code>S → • ( S )</code>, <code>S → • x</code></li><li>1 (0 com S): <code>S' → S •</code></li><li>2 (0 com <code>(</code>): <code>S → ( • S )</code>, <code>S → • ( S )</code>, <code>S → • x</code></li><li>3 (0 com x): <code>S → x •</code></li><li>4 (2 com S): <code>S → ( S • )</code></li><li>5 (4 com <code>)</code>): <code>S → ( S ) •</code></li></ul>
+<p>De 2 com <code>(</code> volta-se a 2, e com x vai-se a 3. São 6 estados, e a gramática é LR(0): nenhum estado mistura redução com outra coisa.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. Um estado contém <code>A → a •</code> e <code>B → a •</code>. Quando há conflito no SLR?</summary><div><div class="ah-prose">
+<p>Quando FOLLOW(A) e FOLLOW(B) têm algum símbolo em comum: é um conflito reduz-reduz. Se forem disjuntos, o símbolo à frente decide.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>3. Na análise de <code>id + id</code> com a gramática do exemplo, qual é a pilha de estados logo antes da última redução? E depois?</summary><div><div class="ah-prose">
+<p>Pelos estados do exemplo: após ler tudo e reduzir o segundo <code>id</code> a T, a pilha é <code>0 1 4 5</code>. O estado 5 tem <code>E → E + T •</code>. Desempilham-se 3 estados e sobra <code>0</code>. IR-PARA[0, E] = 1. A pilha fica <code>0 1</code>, e com <code>$</code> aceita.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>4. Por que o analisador LR detecta um erro sem nunca empilhar um símbolo errado?</summary><div><div class="ah-prose">
+<p>Empilhar só acontece se existe transição, ou seja, se algum item espera aquele símbolo. O SLR pode fazer algumas <strong>reduções</strong> antes de perceber o erro, porque FOLLOW é impreciso, mas não consome a entrada errada.</p>
+</div></div></details>
+</section>
+
+<section id="praticas" data-toc="Para praticar" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i>Para praticar</h2>
+<ol class="space-y-3">
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Construa à mão o autômato de <code>L → L , id | id</code>. São 5 estados. Confira no laboratório.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Construa o autômato da gramática completa de expressões (12 estados) em uma folha A3. Compare com a figura 4.31 do livro; a numeração pode ser diferente, mas os conjuntos são os mesmos.</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">No laboratório da tabela, compare LR(0) e SLR para a gramática de expressões. Quais células mudam?</li>
+<li class="ah-card p-4 text-sm text-slate-300 leading-relaxed">Escreva em Python o laço do analisador, com a tabela do exemplo em um dicionário.</li>
+</ol>
+</section>
+
+<section id="referencias" data-toc="Referências deste tópico" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-book text-sky-400 mr-2"></i>Referências deste tópico</h2>
+<ul class="space-y-2 text-sm">
+<li class="text-slate-300 leading-relaxed">AHO, Alfred V. et al. <em>Compiladores: princípios, técnicas e ferramentas</em>. 2. ed. São Paulo: Pearson Addison-Wesley, 2008. Seção 4.6.</li>
+<li class="text-slate-300 leading-relaxed">DEREMER, Franklin L. Simple LR(k) Grammars. <em>Communications of the ACM</em>, v. 14, n. 7, p. 453-460, 1971. <a class="ah-cita" href="https://doi.org/10.1145/362619.362625" target="_blank" rel="noopener">doi.org/10.1145/362619.362625</a>.</li>
+<li class="text-slate-300 leading-relaxed">COOPER, Keith D.; TORCZON, Linda. <em>Engineering a Compiler</em>. 3. ed. Morgan Kaufmann, 2022. Seção 3.4.</li>
+</ul>
+</section>
+
+<section id="quiz" data-toc="Teste seus conhecimentos" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-circle-question text-amber-400 mr-2"></i>Teste seus conhecimentos</h2>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="1">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">O que significa o item E → E + • T?</p>
+<button class="ah-quiz-opt">Que a produção já pode ser reduzida</button>
+<button class="ah-quiz-opt">Que E e + já foram lidos e agora se espera um T</button>
+<button class="ah-quiz-opt">Que T é o próximo estado</button>
+<button class="ah-quiz-opt">Que T é opcional</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O que está à esquerda do ponto já está na pilha. O que está à direita ainda falta.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="2">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">No SLR, em quais colunas entra a redução por A → α?</p>
+<button class="ah-quiz-opt">Em todas</button>
+<button class="ah-quiz-opt">Nas de FIRST(A)</button>
+<button class="ah-quiz-opt">Nas de FOLLOW(A)</button>
+<button class="ah-quiz-opt">Só na coluna $</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">Reduzir a A só faz sentido se o próximo símbolo pode aparecer depois de um A.</p>
+</div>
+<div class="ah-quiz ah-card p-5 mb-4" data-answer="0">
+<p class="ah-quiz-q text-sm text-white font-semibold mb-3">Depois de desempilhar o lado direito em uma redução para A, como se escolhe o novo estado?</p>
+<button class="ah-quiz-opt">Consultando IR-PARA com o estado que ficou no topo e A</button>
+<button class="ah-quiz-opt">Voltando ao estado 0</button>
+<button class="ah-quiz-opt">Consultando AÇÃO com o próximo terminal</button>
+<button class="ah-quiz-opt">Somando um ao estado atual</button>
+<p class="ah-quiz-exp text-xs text-emerald-300 mt-3">O estado que reaparece é o do momento em que se começou a procurar A. De lá, a transição por A é o próximo passo.</p>
+</div>
+</section>
+
+  </main>
+</div>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 w-full ah-no-print" id="ah-topic-nav"></div>
+
+<footer id="ah-footer" class="border-t border-slate-800 bg-slate-900/60"></footer>
+
+<script src="../../../assets/js/data.js"></script>
+<script src="../../../assets/js/hub.js?v=tema3"></script>
+<script src="../../../assets/js/laboratorios.js"></script>
+<script src="../../../assets/js/compiladores.js"></script>
+<script src="../../../assets/js/compiladores-vis.js"></script>
+<script>
+(function () {
+var GP = 'E -> E + T | T\nT -> id', GE = 'E -> E + T | T\nT -> T * F | F\nF -> ( E ) | id';
+CC.roteiro('lab-automato', { controles: [{ id: 'g', r: 'Gramática (até 14 estados para caber)', area: 4, v: GP }], quadros: function (v) {
+  var g = CC.gram(v.g), L = CC.lr(g, 'LR0'), n = L.E.length; if (n > 14) throw new Error('São ' + n + ' estados. Para a construção passo a passo, use uma gramática com até 14; a tabela abaixo aceita as maiores.');
+  var vis = 1, ar = [], Q = [], pg = 0, tot = {}; L.E.forEach(function (e, i) { Object.keys(e.ir).forEach(function (X) { tot[i + X] = 1; }); });
+  var des = function (on) { var nos = []; for (var i = 0; i < vis; i++) nos.push({ id: i, r: i, e: on.indexOf(i) >= 0 ? 'on' : '', final: L.E[i].itens.has('0.1') }); return CC.grafo({ nos: nos, ar: ar.map(function (a, k) { return { de: a.de, para: a.para, r: a.r, e: k === ar.length - 1 && on.length ? 'novo' : '' }; }), ini: 0, dx: 92 }); };
+  var ids = function () { return L.E.slice(0, vis).map(function (e, i) { return i; }); };
+  var q = function (t, on, p) { Q.push({ t: t, pa: p, v: [CC.cartoesLR(L, ids(), on), des(on)] }); };
+  q('Gramática aumentada com <code>' + LAB.esc(CC.txtP(L.P[0])) + '</code>. O estado 0 começa nesse item; o fecho (em tom apagado) acrescenta tudo o que pode começar agora.', [0]);
+  L.E.forEach(function (e, i) {
+    Object.keys(e.ir).forEach(function (X) {
+      var j = e.ir[X], cria = j >= vis; if (cria) vis = j + 1; ar.push({ de: i, para: j, r: X });
+      var nk = CC.txtItens(L, j, true).map(CC.k).join(', '), pe = null;
+      if (!cria && pg < 1) { pg++; pe = { q: 'Do estado ' + i + ' com <code>' + LAB.esc(X) + '</code>, o ponto avança para ' + nk + '. O que fazer?', ops: ['criar um estado novo', 'reaproveitar um estado que já tem esses itens'], c: 1, e: 'Estados com os mesmos itens são o mesmo estado. Sem isso a construção não terminaria.' }; }
+      q('Do estado ' + i + ' com <code>' + LAB.esc(X) + '</code>: o ponto avança e dá ' + nk + '. ' + (cria ? 'É novo: <strong>estado ' + j + '</strong>.' + (L.E[j].itens.size > L.E[j].nuc.size ? ' O ponto está antes de um não terminal, e o fecho traz as produções dele.' : ' O ponto não está antes de não terminal: não há fecho a fazer.') : 'Já existe: é o <strong>estado ' + j + '</strong>.'), [j], pe);
+    });
+  });
+  q('<strong>Nenhum ponto pode mais avançar.</strong> ' + n + ' estados. Os que têm item com o ponto no fim são os lugares de reduzir.', L.E.map(function (e, i) { return i; }).filter(function (i) { return Array.from(L.E[i].itens.keys()).some(function (k) { var x = k.split('.').map(Number); return x[1] === L.P[x[0]].d.length; }); }));
+  return Q;
+} });
+CC.sim('lab-tabela', { controles: [{ id: 'g', r: 'Gramática', area: 4, v: GE }, { id: 'm', r: 'Método', ops: [['SLR', 'SLR(1): reduz com FOLLOW'], ['LR0', 'LR(0): reduz sempre']], v: 'SLR' }], saida: function (v) {
+  var g = CC.gram(v.g), L = CC.lr(g, v.m), W = L.W;
+  var ruins = L.conf.map(function (c) { return c.i; }).filter(function (x, i, a) { return a.indexOf(x) === i; });
+  return [CC.lado({ rot: 'Produções numeradas', cod: L.P.map(function (p, i) { return i + '. ' + CC.txtP(p); }) }, W ? { rot: 'FOLLOW', tab: { c: ['símbolo', 'FOLLOW'], l: g.N.map(function (a) { return [a, CC.conj(W[a])]; }) } } : LAB.nota('LR(0) não consulta o próximo símbolo para reduzir.')), { rot: 'AÇÃO (à esquerda) e IR-PARA (à direita)' }, CC.tabLR(L),
+    L.conf.length ? { rot: 'Conflitos', tab: { c: ['estado', 'símbolo', 'tipo', 'opções'], l: L.conf.map(function (c) { return [c.i, c.t, c.tipo, c.ops.join(' ou ')]; }) } } : '', ruins.length ? CC.cartoesLR(L, ruins.slice(0, 4), [], ruins) : '',
+    LAB.nota(L.conf.length ? L.conf.length + ' conflito(s): a gramática não é ' + (v.m === 'SLR' ? 'SLR(1)' : 'LR(0)') + '. Experimente com <code>S -&gt; L = R | R</code>, <code>L -&gt; * R | id</code>, <code>R -&gt; L</code>.' : 'Sem conflitos: a gramática é ' + (v.m === 'SLR' ? 'SLR(1)' : 'LR(0)') + '.', L.conf.length ? 'bad' : 'ok')];
+} });
+CC.roteiro('lab-analise', { controles: [{ id: 'g', r: 'Gramática', area: 4, v: GP }, { id: 'w', r: 'Entrada', texto: true, v: 'id + id' }], quadros: function (v) {
+  var g = CC.gram(v.g), L = CC.lr(g, 'SLR'); if (L.conf.length) throw new Error('A gramática não é SLR(1): tem ' + L.conf.length + ' conflito(s).');
+  var toks = CC.tokens(g, v.w), ent = toks.concat('$'), R = CC.parseLR(L, toks), pg = 0, Q = [];
+  R.passos.forEach(function (p) {
+    var s = p.pilha[p.pilha.length - 1], a = p.ent[0], pos = ent.length - p.ent.length;
+    var pil = function (P, nos, k) { return { rot: 'Pilha de estados, com o símbolo que levou a cada um', caixas: P.map(function (x, i) { return [(i ? nos[i - 1].r + ' ' : '') + x, k && i >= P.length - k ? 'bad' : i === P.length - 1 ? 'on' : '']; }) }; };
+    var base = 'Estado <strong>' + s + '</strong>, próximo <code>' + LAB.esc(a) + '</code>: AÇÃO = <code>' + (p.x || 'vazia') + '</code>. ';
+    if (p.ev === 'reduz') {
+      var resto = p.pilha.slice(0, p.pilha.length - p.k), t = resto[resto.length - 1], j = L.irA[t][p.p.a];
+      Q.push({ t: base + 'Reduz por <code>' + LAB.esc(CC.txtP(p.p)) + '</code>: saem ' + p.k + ' estado(s), um para cada símbolo do lado direito.', v: [pil(p.pilha, p.nos, p.k), CC.fita(ent, pos), CC.tabLR(L, [[s, a]])] });
+      Q.push({ t: 'Reapareceu o estado <strong>' + t + '</strong>. IR-PARA[' + t + ', ' + LAB.esc(p.p.a) + '] = <strong>' + j + '</strong>. Empilha ' + j + '.', pa: pg++ === 1 ? { q: 'Saíram ' + p.k + ' estado(s) e reapareceu o ' + t + '. Aonde ir, tendo encontrado um ' + LAB.esc(p.p.a) + '?', ops: ['AÇÃO[' + t + ', ' + a + ']', 'IR-PARA[' + t + ', ' + p.p.a + ']', 'IR-PARA[' + s + ', ' + p.p.a + ']'], c: 1, e: 'Usa-se o estado que reapareceu, e não o que estava no topo antes de reduzir.' } : null, v: [pil(resto, p.nos), CC.fita(ent, pos), CC.tabLR(L, [[t, p.p.a]])] });
+    } else Q.push({ t: base + (p.ev === 'empilha' ? 'Empilha o estado ' + p.x.slice(1) + ' e avança.' : p.ev === 'aceita' ? '<strong>Aceita.</strong>' : '<strong>Erro de sintaxe.</strong> Este estado esperava: <code>' + LAB.esc(p.esp.join(' ')) + '</code>.'), v: [pil(p.pilha, p.nos), CC.fita(ent, pos), CC.tabLR(L, [[s, a]], s), p.ev === 'aceita' ? CC.arvore(R.arvore, { dy: 46 }) : ''] });
+  });
+  return Q;
+} });
+})();
+</script>
+</body>
+</html>

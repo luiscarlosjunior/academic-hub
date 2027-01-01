@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/css/hub.css">
+<link rel="stylesheet" href="../../../assets/css/laboratorios.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗄️</text></svg>">
 </head>
 <body class="min-h-full flex flex-col" data-topic="sqlite/05-create-insert">
@@ -151,6 +152,42 @@ con.commit()
   </div>
 </section>
 
+<!-- APROF3:INI -->
+<section id="a-fundo" data-toc="Entenda a fundo" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-magnifying-glass-plus text-sky-400 mr-2"></i>O caminho de um INSERT</h2>
+<div class="ah-prose">
+<p>Um INSERT parece um gesto simples, mas passa por várias etapas, e cada mensagem de erro indica onde ele parou:</p>
+<ol><li><strong>Análise</strong>: o texto SQL é lido. Erro típico: <code>syntax error</code>.</li><li><strong>Preparação</strong>: os nomes são conferidos e o plano é montado. Erro: <code>no such column</code>.</li><li><strong>Ligação</strong>: os valores ocupam os <code>?</code>. Erro: número incorreto de parâmetros.</li><li><strong>Execução</strong>: restrições são verificadas e as páginas mudam na memória. Erro: <code>constraint failed</code>.</li><li><strong>Confirmação</strong>: o <code>COMMIT</code> grava no disco e espera o disco responder.</li></ol>
+<h3>Por que o parâmetro elimina a injeção</h3>
+<p>O comando é analisado na etapa 1, com o <code>?</code> no lugar do valor. O valor chega na etapa 3, quando a estrutura da consulta já está decidida. Não há mais como um texto virar comando. Não se trata de "escapar aspas": o dado nunca passa pelo analisador.</p>
+<h3>Por que o lote é tão mais rápido</h3>
+<p>A etapa 5 é a cara: esperar o disco leva milissegundos, enquanto inserir uma linha na memória leva microssegundos. Mil INSERTs com mil COMMITs esperam o disco mil vezes. Em uma única transação, esperam uma.</p>
+<h3>Inserir a partir de uma consulta</h3>
+<p><code>INSERT INTO destino (...) SELECT ... FROM origem</code> copia dados sem passar pelo programa. É a forma certa de arquivar ou transformar muitas linhas.</p>
+</div>
+<div class="ah-callout ah-callout-warn my-4"><i class="fa-solid fa-triangle-exclamation mt-1" aria-hidden="true"></i><div><strong>Cuidado.</strong> Parâmetro só substitui <strong>valor</strong>. Nome de tabela ou de coluna não pode ser <code>?</code>. Se a ordenação é escolhida pelo usuário, compare a escolha com uma lista fixa de colunas permitidas.</div></div>
+</section>
+<section id="laboratorio" data-toc="Laboratório: inserir de quatro formas" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-flask text-sky-400 mr-2"></i>Laboratório: inserir de quatro formas</h2>
+<div class="ah-prose">
+<p>Pratique o INSERT simples, o lote, o <code>RETURNING</code> e o <code>INSERT ... SELECT</code>.</p>
+</div>
+<div id="lab-tema" class="mt-4"></div>
+</section>
+<section id="resolvidos" data-toc="Exercícios com resposta" class="ah-card p-6 sm:p-8 ah-reveal">
+<h2 class="ah-h2 mb-3"><i class="fa-solid fa-pen-ruler text-sky-400 mr-2"></i>Exercícios com resposta</h2>
+<div class="ah-prose">
+<p>Tente responder antes de abrir. O que importa é o raciocínio, não só o resultado.</p>
+</div>
+<details class="ah-exerc"><summary>1. Inserir 10.000 linhas levou 80 s com um commit por linha e 0,2 s com um único. Quanto custa cada commit?</summary><div><div class="ah-prose">
+<p>Cerca de (80 − 0,2) / 10.000 ≈ 8 ms. É o tempo de o disco confirmar a gravação. O trabalho de inserir em si é de 0,02 ms por linha.</p>
+</div></div></details>
+<details class="ah-exerc"><summary>2. A importação de 10.000 linhas falha na linha 7.000. O que preferir: uma transação ou várias?</summary><div><div class="ah-prose">
+<p>Depende da regra. Com uma transação, ou entra tudo ou nada, e é simples recomeçar. Com lotes de 1.000, aproveita-se o que já entrou, mas é preciso registrar onde parou ou usar <code>ON CONFLICT DO NOTHING</code> para que repetir não duplique.</p>
+</div></div></details>
+</section>
+<!-- APROF3:FIM -->
+
 <section id="exercicios" data-toc="Exercícios" class="ah-card p-6 sm:p-8 ah-reveal">
   <h2 class="ah-h2 mb-3"><i class="fa-solid fa-plus text-sky-400 mr-2"></i>Exercícios</h2>
   <div class="ah-prose">
@@ -184,5 +221,14 @@ con.commit()
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"></script>
 <script src="../../../assets/js/data.js"></script>
 <script src="../../../assets/js/hub.js"></script>
+<!-- APROF3:INI -->
+<script src="../../../assets/js/laboratorios.js"></script>
+<script>
+(function(){LAB.sql('lab-tema',{inicial:"INSERT INTO autor (nome) VALUES ('...');",missoes:[
+{e:'Cadastre, em um único INSERT, os autores Rachel de Queiroz e Lima Barreto, nessa ordem.',dica:'Separe os grupos de VALUES por vírgula.',sol:"INSERT INTO autor (nome) VALUES ('Rachel de Queiroz'), ('Lima Barreto');",confere:'SELECT nome FROM autor ORDER BY id;'},
+{e:'Insira o livro O Quinze, de 1930, e receba o id gerado na mesma instrução.',dica:'Termine com RETURNING id.',sol:"INSERT INTO livro (titulo, ano) VALUES ('O Quinze', 1930) RETURNING id;"},
+{e:'Crie a tabela <code>arquivo (id INTEGER, livro_id INTEGER)</code> e copie para ela os empréstimos já devolvidos.',dica:'INSERT INTO arquivo SELECT ... WHERE data_volta IS NOT NULL',sol:'CREATE TABLE arquivo (id INTEGER, livro_id INTEGER);\nINSERT INTO arquivo SELECT id, livro_id FROM emprestimo WHERE data_volta IS NOT NULL;',confere:'SELECT * FROM arquivo ORDER BY id;'}]})})();
+</script>
+<!-- APROF3:FIM -->
 </body>
 </html>
